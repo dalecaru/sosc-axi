@@ -1,5 +1,17 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
-import { detalle, listado, nextDay, periodoFiscal } from "../src/comprobantes.ts";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  createComprobante,
+  detalle,
+  listado,
+  nextDay,
+  nonFinite,
+  periodoFiscal,
+  readBody,
+  validCuit,
+} from "../src/comprobantes.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "./helpers.ts";
 
 useSandbox();
@@ -290,4 +302,47 @@ test("nextDay crosses month, year and leap-day boundaries", () => {
     "2028-02-29",
     "2026-03-01",
   ]);
+});
+
+describe("write plumbing", () => {
+  const create = (body: Record<string, unknown>) =>
+    createComprobante({
+      path: "/asiento",
+      noun: "asiento",
+      body,
+      idKeys: ["idasiento", "id"],
+      check: "Run `sosc-axi asientos` to check",
+      token: "jwtc-11",
+      usuario: "ana@x.com",
+    });
+
+  test("readBody requires --file and names the noun when the JSON is not one object", () => {
+    const file = join(mkdtempSync(join(tmpdir(), "body-")), "a.json");
+    writeFileSync(file, "[]");
+    expect(() => readBody(file, "asiento", "x")).toThrow("must hold a JSON object (one asiento)");
+    writeFileSync(file, '{"a":1}');
+    expect(readBody(file, "asiento", "x")).toEqual({ a: 1 });
+    expect(() => readBody(undefined, "asiento", "x")).toThrow("--file is required");
+  });
+
+  test("createComprobante PUTs the body and reads the first numeric id key", async () => {
+    const calls = mockApi({ "PUT /asiento": { idasiento: "x", id: 42 } });
+    expect(await create({ fecha: "2026-01-01" })).toEqual({ id: "42", res: { idasiento: "x", id: 42 } });
+    expect(calls[0]).toMatchObject({ method: "PUT", path: "/asiento", body: { fecha: "2026-01-01" } });
+  });
+
+  test("createComprobante without an id in the answer says it may exist; retry hint only with a uniqueid", async () => {
+    mockApi({ "PUT /asiento": {} });
+    const e = await expectAxiError(create({}), "API_ERROR", "PUT /asiento answered without a asiento id");
+    expect(e.suggestions).toEqual(["Run `sosc-axi asientos` to check"]);
+    const u = await expectAxiError(create({ uniqueid: "u-1" }), "API_ERROR");
+    expect(u.suggestions.join()).toContain('"uniqueid": "u-1" in the JSON so the asiento is not created twice');
+  });
+
+  test("validCuit checks the AFIP check digit; nonFinite finds nested Infinity", () => {
+    expect(validCuit("50000000016")).toBe(true);
+    expect(validCuit(20123456789)).toBe(false);
+    expect(validCuit(null)).toBe(false);
+    expect(nonFinite({ a: [1, Number.POSITIVE_INFINITY], b: { c: Number.NaN } })).toEqual(["a[1]", "b.c"]);
+  });
 });

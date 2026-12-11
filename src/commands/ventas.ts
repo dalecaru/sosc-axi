@@ -1,11 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { closeSync, fchmodSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, fchmodSync, openSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
-import { detalle, listado, oneOf, str } from "../comprobantes.ts";
+import {
+  createComprobante,
+  detalle,
+  isObject,
+  isPositive,
+  listado,
+  nonFinite,
+  oneOf,
+  readBody,
+  scalar,
+  str,
+  validCuit,
+} from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
@@ -62,27 +74,6 @@ const FCNCND = ["F", "NC", "ND"];
 const LETRAS = ["A", "B", "C", "E", "M"];
 const ALICUOTAS = [0, 2.5, 5, 10.5, 21, 27];
 
-/** AFIP CUIT: 11 digits, the last a mod 11 check digit (11 maps to 0, 10 to 9). */
-function validCuit(v: unknown) {
-  const d = scalar(v);
-  if (!/^\d{11}$/.test(d)) return false;
-  const sum = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((s, w, i) => s + w * Number(d[i]), 0);
-  const check = 11 - (sum % 11);
-  return (check === 11 ? 0 : check === 10 ? 9 : check) === Number(d[10]);
-}
-
-const isPositive = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-/** Paths of numbers JSON.parse could not represent (1e400 is Infinity, which JSON.stringify sends as null). */
-const nonFinite = (v: unknown, path: string): string[] => {
-  if (typeof v === "number") return Number.isFinite(v) ? [] : [path];
-  if (!v || typeof v !== "object") return [];
-  return Object.entries(v).flatMap(([k, x]) =>
-    nonFinite(x, Array.isArray(v) ? `${path}[${k}]` : path ? `${path}.${k}` : k),
-  );
-};
-const scalar = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-
 function problems(v: Record<string, unknown>) {
   const out: string[] = [];
   if (!FCNCND.includes(v.fcncnd as string)) out.push(`fcncnd must be one of ${FCNCND.join(", ")}`);
@@ -126,33 +117,9 @@ function problems(v: Record<string, unknown>) {
     }
     if (!isPositive(m.v)) out.push(`imputaciones[${i}].v must be a positive number`);
   });
-  const huge = nonFinite(v, "");
+  const huge = nonFinite(v);
   if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
   return out;
-}
-
-function readVenta(file: string | undefined): Record<string, unknown> {
-  if (file === undefined) {
-    throw new AxiError("--file is required", "VALIDATION_ERROR", [
-      "sosc-axi ventas create --file venta.json --dry-run",
-    ]);
-  }
-  let text: string;
-  try {
-    text = readFileSync(file === "-" ? 0 : file, "utf8");
-  } catch (error) {
-    throw new AxiError(`cannot read ${file} (${(error as Error).message})`, "VALIDATION_ERROR");
-  }
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    throw new AxiError(`${file} is not valid JSON`, "VALIDATION_ERROR");
-  }
-  if (!isObject(body)) {
-    throw new AxiError(`${file} must hold a JSON object (one venta)`, "VALIDATION_ERROR");
-  }
-  return body;
 }
 
 async function create(args: string[]) {
@@ -162,7 +129,7 @@ async function create(args: string[]) {
     "dry-run": { type: "boolean" },
     usuario: { type: "string" },
   });
-  const venta = readVenta(values.file);
+  const venta = readBody(values.file, "venta", "sosc-axi ventas create --file venta.json --dry-run");
   const errors = problems(venta);
   if (errors.length) throw new AxiError(`invalid venta: ${errors.join("; ")}`, "VALIDATION_ERROR");
   const body = {
@@ -173,23 +140,15 @@ async function create(args: string[]) {
   if (values["dry-run"]) return { request: "PUT /venta (dry run, nothing sent)", body };
 
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  const retry = `Retry with "uniqueid": "${body.uniqueid}" in the JSON so the venta is not created twice`;
-  let res: Record<string, unknown>;
-  try {
-    // PUT /venta/{id} without an id creates (no response schema published: id and cae are read by name).
-    res = (await api<Record<string, unknown>>("/venta", { method: "PUT", token: jwtc, body, usuario })) ?? {};
-  } catch (error) {
-    const e = error as AxiError;
-    throw new AxiError(e.message, e.code, [...(e.suggestions ?? []), retry]);
-  }
-  const id = [res.id, res.idventa, res.idcomprobante].map(scalar).find((v) => /^\d+$/.test(v));
-  if (!id) {
-    throw new AxiError(
-      "PUT /venta answered without a venta id: the venta may or may not have been created",
-      "API_ERROR",
-      ["Run `sosc-axi ventas --periodo hoy` to check", retry],
-    );
-  }
+  const { id, res } = await createComprobante({
+    path: "/venta",
+    noun: "venta",
+    body,
+    idKeys: ["id", "idventa", "idcomprobante"],
+    check: "Run `sosc-axi ventas --periodo hoy` to check",
+    token: jwtc,
+    usuario,
+  });
   const cae = scalar(res.cae);
   return {
     venta: `created ${id}${cae ? ` with CAE ${cae}` : " without CAE"}`,
