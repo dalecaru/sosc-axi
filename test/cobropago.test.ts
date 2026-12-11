@@ -70,10 +70,21 @@ test("lists through the listado", async () => {
 });
 
 describe("view", () => {
-  test("without --body reads /pago/detalle", async () => {
+  test("without --body reads /pago/detalle, and the asiento for the deleted date", async () => {
     loggedIn();
-    mockApi({ "GET /pago/detalle/983287243": PAGO_DETALLE });
-    expect((await run(["view", "983287243"])).cliente).toBe("METODIA S.R.L.");
+    mockApi({ "GET /pago/detalle/983287243": PAGO_DETALLE, "GET /asiento/detalle/983287243": asiento(12) });
+    const out = await run(["view", "983287243"]);
+    expect(out.cliente).toBe("METODIA S.R.L.");
+    expect(out.deleted).toBeUndefined();
+  });
+
+  test("a deleted one says so", async () => {
+    loggedIn();
+    mockApi({
+      "GET /pago/detalle/5": { cabecera: { id: 5 } },
+      "GET /asiento/detalle/5": asiento(14, "2026-12-11T04:31:00.000Z"),
+    });
+    expect(((await pagos(["view", "5"])) as Record<string, unknown>).deleted).toBe("2026-12-11");
   });
 
   test("--body prints the detalle as the PUT body, which passes validation", async () => {

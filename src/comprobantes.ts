@@ -22,6 +22,8 @@ type Comprobante = {
   factura?: unknown;
   montototal?: unknown;
   cae?: unknown;
+  /** DELETE is soft: deleted rows stay in the listing with eliminado true. */
+  eliminado?: unknown;
   clipro?: { cuit?: unknown; clipro?: unknown };
   /** cobro, pago and recibo listings name the counterparty here instead of clipro. */
   cliente?: { cuit?: unknown; clipro?: unknown };
@@ -150,15 +152,20 @@ export async function listado(opts: {
     ...(body ? { method: "POST", body } : {}),
   });
   const items = Array.isArray(res?.items) ? res.items : [];
+  const rows = items.filter((c) => c.eliminado !== true);
+  const more = items.length === registros ? { help: [`Run with \`--pagina ${pagina + 1}\` for more`] } : {};
   const when = from ? `${from} to ${to}` : periodo;
 
-  if (!items.length) {
-    return { [command]: pagina > 1 ? `0 ${command} on page ${pagina} (${when})` : `0 ${command} in ${when}` };
+  if (!rows.length) {
+    return {
+      [command]: pagina > 1 ? `0 ${command} on page ${pagina} (${when})` : `0 ${command} in ${when}`,
+      ...more,
+    };
   }
   return {
     cuit: cuit.cuit,
-    count: `${items.length} ${command} in ${when}, page ${pagina}`,
-    [command]: items.map((c) => {
+    count: `${rows.length} ${command} in ${when}, page ${pagina}`,
+    [command]: rows.map((c) => {
       const p = c.clipro ?? c.cliente;
       return {
         id: String(c.id ?? ""),
@@ -170,7 +177,7 @@ export async function listado(opts: {
         ...(opts.cae === false ? {} : { cae: String(c.cae ?? "") }),
       };
     }),
-    ...(items.length === registros ? { help: [`Run with \`--pagina ${pagina + 1}\` for more`] } : {}),
+    ...more,
   };
 }
 

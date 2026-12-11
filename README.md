@@ -93,7 +93,7 @@ sosc-axi pagos update 973955919 --file pago.json     # replace it with the whole
 sosc-axi pagos delete 973955919 --yes                # marks it deleted; a second delete is a no-op
 ```
 
-`update` and `delete` check the id is a cobro (or a pago) first, and `update` refuses a deleted one.
+`update` and `delete` check the id is a cobro (or a pago) first. `delete` marks it deleted: listings leave it out, `view` shows it with the date, and `update` refuses it.
 
 ## Cuenta corriente
 

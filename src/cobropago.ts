@@ -43,7 +43,7 @@ flags:
   --yes         confirm the delete
   --dry-run     validate and print the request without sending it
 \`view <id> --body > ${noun}.json\` gives a JSON to edit and pass to \`update\` (replaces the whole ${noun})
-or \`create\` (a copy). \`delete\` marks it deleted (its asiento keeps the date: \`sosc-axi asientos view <id>\`).
+or \`create\` (a copy). \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
 JSON: fecha (AAAA-MM-DD), idclipro (${party} id from \`sosc-axi ${party}s\`), idcuenta (main caja or banco cuenta
 from \`sosc-axi cuentas\`), idcentrocosto (\`sosc-axi centroscosto\`), idprovinciaiibb (\`sosc-axi provincias\`),
 memo, referencia, imputaciones[] (fv amount, cuid: caja or banco cuenta id), one per fondo.
@@ -126,7 +126,12 @@ export function cobropago(command: Kind) {
   async function view(args: string[]) {
     if (!args.includes("--body")) {
       // /cobro/detalle fails server-side ("comprobante is not defined"); /pago/detalle serves cobros too.
-      return detalle({ command, party, base: "/pago", args });
+      const out = await detalle({ command, party, base: "/pago", args });
+      // /pago/detalle leaves out fechabaja (set by DELETE); the asiento detalle has it.
+      const { values } = parse(`${command} view`, args, { usuario: { type: "string" } }, 1);
+      const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
+      const baja = str((await asientoDetalle(out.id, command, jwtc, usuario)).cabecera?.fechabaja);
+      return baja ? { ...out, deleted: baja.slice(0, 10) } : out;
     }
     const { values, positionals } = parse(
       `${command} view`,

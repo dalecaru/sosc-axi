@@ -42,7 +42,10 @@ test("has no date range (the API rejects entre_fechas)", async () => {
 
 test("view <id> shows one pago", async () => {
   loggedIn();
-  mockApi({ "GET /pago/detalle/930159905": { cabecera: { clipro: "AUTOPISTAS DEL SOL S A" } } });
+  mockApi({
+    "GET /pago/detalle/930159905": { cabecera: { clipro: "AUTOPISTAS DEL SOL S A" } },
+    "GET /asiento/detalle/930159905": {},
+  });
   const out = (await pagos.run(["view", "930159905"], undefined)) as Record<string, unknown>;
   expect(out.proveedor).toBe("AUTOPISTAS DEL SOL S A");
 });

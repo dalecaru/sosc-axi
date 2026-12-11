@@ -42,7 +42,10 @@ test("has no date range (the API rejects entre_fechas)", async () => {
 
 test("view <id> reads /pago/detalle (the API's /cobro/detalle is broken)", async () => {
   loggedIn();
-  mockApi({ "GET /pago/detalle/945761326": { cabecera: { clipro: "Consumidor Final", letra: "R", numero: 4900 } } });
+  mockApi({
+    "GET /pago/detalle/945761326": { cabecera: { clipro: "Consumidor Final", letra: "R", numero: 4900 } },
+    "GET /asiento/detalle/945761326": {},
+  });
   const out = (await cobros.run(["view", "945761326"], undefined)) as Record<string, unknown>;
   expect(out.cliente).toBe("Consumidor Final");
   expect(out.factura).toBe("R-0000-00004900");

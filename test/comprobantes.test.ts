@@ -74,6 +74,26 @@ describe("listado", () => {
     expect(out.help).toEqual(["Run with `--pagina 3` for more"]);
   });
 
+  test("leaves deleted rows out, still hinting the next page when the API page was full", async () => {
+    loggedIn();
+    mockApi({
+      "GET /x/hoy?pagina=1&registros=2": {
+        items: [
+          { id: 1, eliminado: true },
+          { id: 2, eliminado: false },
+        ],
+      },
+      "GET /x/hoy?pagina=3&registros=2": { items: [{ eliminado: true }, { eliminado: true }] },
+    });
+    const out = await run(["--periodo", "hoy", "--registros", "2"]);
+    expect(out.count).toBe("1 compras in hoy, page 1");
+    expect(out.help).toEqual(["Run with `--pagina 2` for more"]);
+    expect(await run(["--periodo", "hoy", "--registros", "2", "--pagina", "2"])).toEqual({
+      compras: "0 compras on page 2 (hoy)",
+      help: ["Run with `--pagina 3` for more"],
+    });
+  });
+
   test("empty states", async () => {
     loggedIn();
     mockApi({ "GET /x/hoy?pagina=1&registros=50": { items: [] }, "GET /x/hoy?pagina=101&registros=50": {} });
