@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.6](https://github.com/dalecaru/sosc-axi/compare/sosc-axi-v0.1.5...sosc-axi-v0.1.6) (2026-12-11)
+
+
+### Features
+
+* **asientos:** add create, update, delete and view --body; cuentas tipo and search ([#66](https://github.com/dalecaru/sosc-axi/issues/66)) ([c1159f6](https://github.com/dalecaru/sosc-axi/commit/c1159f626a0b0ce14bb15eb9385ee49def487887))
+* **cobros:** add --desde/--hasta to cobros and pagos ([#70](https://github.com/dalecaru/sosc-axi/issues/70)) ([0aee68d](https://github.com/dalecaru/sosc-axi/commit/0aee68d5bd3162cb3e39b5f54f55596fbc8960d6))
+* **cobros:** add cobros and pagos create, update, delete and view --body ([#67](https://github.com/dalecaru/sosc-axi/issues/67)) ([d807ac4](https://github.com/dalecaru/sosc-axi/commit/d807ac4d472bd87c6e40fb318dc06d1dfac5df1d))
+* **compras:** add compras create, update, delete and view --body ([#68](https://github.com/dalecaru/sosc-axi/issues/68)) ([65391da](https://github.com/dalecaru/sosc-axi/commit/65391da965894217bec3368048018b435b6fcc5c))
+* **ventas:** add update, delete and archive ([#64](https://github.com/dalecaru/sosc-axi/issues/64)) ([2f21df9](https://github.com/dalecaru/sosc-axi/commit/2f21df9110ebda301e18ce538aa464fdbb28eb03))
+
 ## [0.1.5](https://github.com/dalecaru/sosc-axi/compare/sosc-axi-v0.1.4...sosc-axi-v0.1.5) (2026-10-23)
 
 

@@ -1,6 +1,6 @@
 {
   "name": "sosc-axi",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "AXI-compliant CLI for SOS Contador - agent-ergonomic TOON output",
   "keywords": [
     "sos-contador",
