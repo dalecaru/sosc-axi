@@ -37,6 +37,7 @@ export const writeHelp = (command: Kind) => {
        sosc-axi ${command} delete <id> --yes [--usuario <email>]
 flags:
   --periodo     hoy, ayer, semana, mes (default), mes_anterior
+  --desde/--hasta AAAA-MM-DD date range, instead of --periodo
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
   --body        print the ${noun} as JSON, the shape create and update take
@@ -212,5 +213,7 @@ export function cobropago(command: Kind) {
   const subcommands = new Map(Object.entries({ view, create, update, delete: remove }));
   return (args: string[]) =>
     subcommands.get(args[0]!)?.(args.slice(1)) ??
-    listado({ command, party, args, range: false, cae: false, path: (periodo) => `${base}/${periodo}` });
+    // The spec lists only relative periods for cobro/pago, but entre_fechas works when both dates are sent
+    // (live-tested; without them the server crashes). Recibo really rejects it.
+    listado({ command, party, args, cae: false, path: (periodo) => `${base}/${periodo}` });
 }

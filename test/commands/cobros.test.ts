@@ -29,13 +29,25 @@ test("lists cobros of the month, naming the cliente, without a cae column", asyn
   });
 });
 
-test("has no date range (the API rejects entre_fechas)", async () => {
+test("lists a date range via entre_fechas, sending the day after --hasta", async () => {
+  loggedIn();
+  const calls = mockApi({
+    "GET /cobro/listado/entre_fechas?pagina=1&registros=50&fecha_desde=2026-09-01&fecha_hasta=2026-10-01": {
+      items: [],
+    },
+  });
+  await cobros.run(["--desde", "2026-09-01", "--hasta", "2026-09-30"], undefined);
+  expect(calls).toHaveLength(1);
+});
+
+test("--desde needs --hasta and excludes --periodo", async () => {
   loggedIn();
   const calls = mockApi({});
+  await expectAxiError(cobros.run(["--desde", "2026-09-01"], undefined), "VALIDATION_ERROR", "go together");
   await expectAxiError(
-    cobros.run(["--desde", "2026-01-01", "--hasta", "2026-01-31"], undefined),
+    cobros.run(["--desde", "2026-09-01", "--hasta", "2026-09-30", "--periodo", "mes"], undefined),
     "VALIDATION_ERROR",
-    "unknown flag --desde",
+    "not both",
   );
   expect(calls).toEqual([]);
 });
