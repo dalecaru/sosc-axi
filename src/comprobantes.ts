@@ -174,7 +174,7 @@ export async function listado(opts: {
   };
 }
 
-type Detalle = {
+export type Detalle = {
   cabecera?: Record<string, unknown>;
   imputaciones?: Record<string, unknown>[];
   productos?: Record<string, unknown>[];
@@ -363,4 +363,31 @@ export async function createComprobante(opts: {
     );
   }
   return { id, res };
+}
+
+/** Amounts as the API examples send them ("100.00") or as plain numbers; NaN otherwise. */
+export const amount = (v: unknown) =>
+  typeof v === "number" ? v : typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? Number(v) : Number.NaN;
+
+/**
+ * `/asiento/detalle/{id}` answers for any comprobante id (every comprobante is an asiento), with the
+ * idtipo_operacion and the fechabaja that DELETE sets, which the other detalles leave out.
+ */
+export async function asientoDetalle(
+  id: string,
+  command: "asientos" | "cobros" | "pagos",
+  token: string,
+  usuario: string,
+): Promise<Detalle> {
+  try {
+    return (await api<Detalle>(`/asiento/detalle/${id}`, { token, usuario })) ?? {};
+  } catch (error) {
+    // Unknown ids answer "Imposible cargar detalles del asiento".
+    if ((error as AxiError).code === "API_ERROR" && /imposible cargar/i.test((error as Error).message)) {
+      throw new AxiError(`${command.slice(0, -1)} ${id} not found for the active CUIT`, "NOT_FOUND", [
+        `Run \`sosc-axi ${command}\` to list ids`,
+      ]);
+    }
+    throw error;
+  }
 }

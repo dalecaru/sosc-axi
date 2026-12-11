@@ -53,3 +53,9 @@ test("view of an unknown id is NOT_FOUND", async () => {
   mockApi({ "GET /pago/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" } });
   await expectAxiError(cobros.run(["view", "1"], undefined), "NOT_FOUND", "cobros 1 not found");
 });
+
+test("delete goes through the shared cobro/pago writes", async () => {
+  loggedIn();
+  mockApi({ "GET /asiento/detalle/5": { cabecera: { idtipo_operacion: 12 } }, "DELETE /cobro/5": {} });
+  expect(await cobros.run(["delete", "5", "--yes"], undefined)).toEqual({ cobro: "deleted 5" });
+});

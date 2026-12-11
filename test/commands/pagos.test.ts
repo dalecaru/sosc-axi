@@ -46,3 +46,9 @@ test("view <id> shows one pago", async () => {
   const out = (await pagos.run(["view", "930159905"], undefined)) as Record<string, unknown>;
   expect(out.proveedor).toBe("AUTOPISTAS DEL SOL S A");
 });
+
+test("delete goes through the shared cobro/pago writes", async () => {
+  loggedIn();
+  mockApi({ "GET /asiento/detalle/5": { cabecera: { idtipo_operacion: 14 } }, "DELETE /pago/5": {} });
+  expect(await pagos.run(["delete", "5", "--yes"], undefined)).toEqual({ pago: "deleted 5" });
+});
