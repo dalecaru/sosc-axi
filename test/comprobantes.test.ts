@@ -2,6 +2,7 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   amount,
   asientoDetalle,
@@ -403,7 +404,7 @@ describe("write plumbing", () => {
   });
 
   test("readBody - reads stdin", () => {
-    const src = new URL("../src/comprobantes.ts", import.meta.url).pathname;
+    const src = fileURLToPath(new URL("../src/comprobantes.ts", import.meta.url));
     const p = Bun.spawnSync(
       [
         "bun",
