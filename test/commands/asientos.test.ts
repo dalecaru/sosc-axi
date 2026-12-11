@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { asientos } from "../../src/commands/asientos.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "../helpers.ts";
 
@@ -115,5 +118,225 @@ test("view passes other API errors through", async () => {
 
 test("view needs a numeric id", async () => {
   loggedIn();
-  await expectAxiError(asientos.run(["view", "x"], undefined), "VALIDATION_ERROR", "numeric asiento id");
+  await expectAxiError(asientos.run(["view", "x"], undefined), "VALIDATION_ERROR", "numeric asientos id");
+});
+
+const DETALLE = {
+  cabecera: {
+    id: 960419085,
+    fecha: "2026-10-20T03:00:00.000Z",
+    idtipo_operacion: 103,
+    letra: "U",
+    puntoventa: 0,
+    numero: 587,
+    idprovinciaiibb: null,
+    idcentrocosto: 0,
+    memo: null,
+  },
+  imputaciones: [
+    { identificador: "mov_fondo", montodebe: 100.5, montohaber: 0, idcuenta: 14389570, memo: "fila 1" },
+    { identificador: "mov_fondo", montodebe: 0, montohaber: 100.5, idcuenta: 14389572, memo: null },
+  ],
+};
+
+const ASIENTO = {
+  fecha: "2026-12-11",
+  memo: "Depósito",
+  idcentrocosto: "51106",
+  imputaciones: [
+    { cuid: "14389570", fd: "60.00", fh: "0" },
+    { cuid: 14389572, fh: 40 },
+    { cuid: "14389572", fd: 0, fh: 20 },
+  ],
+};
+
+const file = (body: unknown) => {
+  const path = join(mkdtempSync(join(tmpdir(), "asiento-")), "asiento.json");
+  writeFileSync(path, JSON.stringify(body));
+  return path;
+};
+const run = (args: string[]) => asientos.run(args, undefined) as Promise<Record<string, unknown>>;
+
+test("view --body prints the detalle as the PUT body", async () => {
+  loggedIn();
+  mockApi({ "GET /asiento/detalle/960419085": DETALLE });
+  const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
+  expect(await asientos.run(["view", "960419085", "--body"], undefined)).toBe("");
+  expect(JSON.parse(String(stdout.mock.calls[0]![0]))).toEqual({
+    fecha: "2026-10-20",
+    memo: "",
+    idcentrocosto: "0",
+    imputaciones: [
+      { cuid: "14389570", fd: 100.5, fh: 0, memo: "fila 1" },
+      { cuid: "14389572", fd: 0, fh: 100.5 },
+    ],
+  });
+});
+
+describe("create", () => {
+  test("PUTs the asiento and reports the new id", async () => {
+    loggedIn();
+    const calls = mockApi({ "PUT /asiento": { id: 77 } });
+    expect(await run(["create", "--file", file(ASIENTO)])).toEqual({
+      asiento: "created 77",
+      help: ["Run `sosc-axi asientos view 77` to check it"],
+    });
+    expect(calls[0]).toMatchObject({ method: "PUT", auth: "Bearer jwtc-11", body: ASIENTO });
+  });
+
+  test("the body from view --body passes validation", async () => {
+    const calls = mockApi({});
+    const body = {
+      fecha: "2026-10-20",
+      memo: "",
+      idcentrocosto: "0",
+      imputaciones: [
+        { cuid: "1", fd: 100.5, fh: 0 },
+        { cuid: "2", fd: 0, fh: 100.5 },
+      ],
+    };
+    expect((await run(["create", "--file", file(body), "--dry-run"])).request).toBe(
+      "PUT /asiento (dry run, nothing sent)",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  test.each([
+    [{ ...ASIENTO, fecha: "11/12/2026" }, "fecha must be AAAA-MM-DD"],
+    [{ ...ASIENTO, memo: 5 }, "memo must be a string"],
+    [{ ...ASIENTO, idcentrocosto: "x" }, "idcentrocosto must be a numeric id"],
+    [{ ...ASIENTO, imputaciones: [ASIENTO.imputaciones[0]] }, "at least 2"],
+    [{ ...ASIENTO, imputaciones: "x" }, "at least 2"],
+    [{ ...ASIENTO, imputaciones: [1, ...ASIENTO.imputaciones] }, "imputaciones[0] must be an object"],
+    [{ ...ASIENTO, imputaciones: [{ ...ASIENTO.imputaciones[0], cuid: "Caja" }, ASIENTO.imputaciones[1]] }, "cuid"],
+    [
+      {
+        ...ASIENTO,
+        imputaciones: [
+          { cuid: 1, fd: 5, fh: 5 },
+          { cuid: 2, fh: 0 },
+        ],
+      },
+      "imputaciones[0] needs either",
+    ],
+    [
+      {
+        ...ASIENTO,
+        imputaciones: [
+          { cuid: 1, fd: -5 },
+          { cuid: 2, fh: "1e3" },
+        ],
+      },
+      "imputaciones[1] needs either",
+    ],
+    [
+      {
+        ...ASIENTO,
+        imputaciones: [
+          { cuid: 1, fd: 5 },
+          { cuid: 2, fh: 4.99 },
+        ],
+      },
+      "debe 5 and haber 4.99 must match",
+    ],
+    [
+      {
+        ...ASIENTO,
+        imputaciones: [
+          { cuid: 1, fd: 1.004 },
+          { cuid: 2, fd: "1.004" },
+          { cuid: 3, fh: 2.008 },
+        ],
+      },
+      "imputaciones[0] amount must have at most 2 decimals; imputaciones[1] amount must have at most 2 decimals; imputaciones[2] amount",
+    ],
+  ])("rejects %j", async (body, message) => {
+    const calls = mockApi({});
+    await expectAxiError(run(["create", "--file", file(body)]), "VALIDATION_ERROR", message);
+    expect(calls).toEqual([]);
+  });
+
+  test("rejects numbers JSON cannot represent", async () => {
+    const path = file({});
+    writeFileSync(path, JSON.stringify(ASIENTO).replace('"60.00"', "1e400"));
+    await expectAxiError(run(["create", "--file", path]), "VALIDATION_ERROR", "invalid asiento");
+  });
+
+  test("a response without an id may or may not have created it", async () => {
+    loggedIn();
+    mockApi({ "PUT /asiento": { ok: true } });
+    const e = await expectAxiError(run(["create", "--file", file(ASIENTO)]), "API_ERROR", "may or may not");
+    expect(e.suggestions.join()).toContain("--periodo");
+  });
+});
+
+describe("update and delete", () => {
+  const NOT_MANUAL = { cabecera: { ...DETALLE.cabecera, idtipo_operacion: 2 } };
+
+  test("update PUTs the whole asiento with its idcomprobante", async () => {
+    loggedIn();
+    const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "PUT /asiento/5": { ok: true } });
+    expect((await run(["update", "5", "--file", file(ASIENTO)])).asiento).toBe("updated 5");
+    expect(calls[1]).toMatchObject({ method: "PUT", body: { ...ASIENTO, idcomprobante: "5" } });
+  });
+
+  test("update validates, and --dry-run sends nothing", async () => {
+    const calls = mockApi({});
+    await expectAxiError(run(["update", "5", "--file", file({ ...ASIENTO, fecha: "" })]), "VALIDATION_ERROR", "fecha");
+    const out = await run(["update", "5", "--file", file(ASIENTO), "--dry-run"]);
+    expect(out).toMatchObject({ request: "PUT /asiento/5 (dry run, nothing sent)", body: { idcomprobante: "5" } });
+    expect(calls).toEqual([]);
+  });
+
+  test("delete needs --yes", async () => {
+    const calls = mockApi({});
+    const e = await expectAxiError(run(["delete", "5"]), "VALIDATION_ERROR", "needs --yes");
+    expect(e.suggestions).toContain("sosc-axi asientos delete 5 --yes");
+    expect(calls).toEqual([]);
+  });
+
+  test("delete --yes DELETEs a manual asiento", async () => {
+    loggedIn();
+    const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "DELETE /asiento/5": { ok: true } });
+    expect(await run(["delete", "5", "--yes"])).toEqual({ asiento: "deleted 5" });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
+  });
+
+  test.each([
+    ["update", "--file"],
+    ["delete", "--yes"],
+  ])("%s refuses the asiento of a venta, compra, cobro or pago", async (sub, flag) => {
+    loggedIn();
+    const calls = mockApi({ "GET /asiento/detalle/5": NOT_MANUAL, "GET /asiento/detalle/6": {} });
+    const args = flag === "--file" ? [flag, file(ASIENTO)] : [flag];
+    const e = await expectAxiError(
+      run([sub, "5", ...args]),
+      "VALIDATION_ERROR",
+      "not a manual asiento (idtipo_operacion 2)",
+    );
+    expect(e.suggestions.join()).toContain("ventas");
+    await expectAxiError(run([sub, "6", ...args]), "VALIDATION_ERROR", "idtipo_operacion unknown");
+    expect(calls.map((c) => c.method)).toEqual(["GET", "GET"]);
+  });
+
+  test("a deleted asiento: view says so, delete is a no-op, update refuses", async () => {
+    loggedIn();
+    const deleted = { ...DETALLE, cabecera: { ...DETALLE.cabecera, fechabaja: "2026-12-11T04:09:48.243Z" } };
+    const calls = mockApi({ "GET /asiento/detalle/5": deleted });
+    expect((await run(["view", "5"])).deleted).toBe("2026-12-11");
+    expect(await run(["delete", "5", "--yes"])).toEqual({ asiento: "5 already deleted (no-op)" });
+    await expectAxiError(run(["update", "5", "--file", file(ASIENTO)]), "VALIDATION_ERROR", "asiento 5 is deleted");
+    expect(calls.map((c) => c.method)).toEqual(["GET", "GET", "GET"]);
+  });
+
+  test("an unknown id is NOT_FOUND", async () => {
+    loggedIn();
+    mockApi({ "GET /asiento/detalle/1": { error: "Error: Imposible cargar detalles del asiento" } });
+    await expectAxiError(run(["delete", "1", "--yes"]), "NOT_FOUND", "asiento 1 not found");
+  });
+
+  test.each(["update", "delete"])("%s needs a numeric id", async (sub) => {
+    const e = await expectAxiError(run([sub, "x"]), "VALIDATION_ERROR", "numeric asientos id");
+    expect(e.suggestions).toContain(`sosc-axi asientos ${sub} <id>`);
+  });
 });

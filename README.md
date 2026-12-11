@@ -109,17 +109,21 @@ sosc-axi eventanilla                              # AFIP communications of the l
 
 ## Contabilidad
 
-The books of the active CUIT, read-only:
+The books of the active CUIT:
 
 ```sh
-sosc-axi asientos --periodo mes_anterior          # journal entries, 50 per page
+sosc-axi asientos --periodo mes_anterior          # manual journal entries, 50 per page
 sosc-axi asientos view 951099901                  # one asiento with its imputaciones
+sosc-axi asientos view 951099901 --body > a.json  # as the JSON create and update take
+sosc-axi asientos create --file a.json --dry-run  # validate (debe = haber) and show the request
+sosc-axi asientos update 951099901 --file a.json  # replace it with the whole JSON
+sosc-axi asientos delete 951099901 --yes
 sosc-axi mayor 01.01.01.003.001                   # libro mayor of one cuenta, whole ejercicio
 sosc-axi mayor 01.01.01 --ejercicio 2025          # every cuenta under a rubro
 sosc-axi sumasysaldos --desde 2026-09-01 --hasta 2026-09-30   # trial balance with totals
 ```
 
-`asientos --periodo` adds `anio` (last calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
+Ventas, compras, cobros and pagos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. `asientos --periodo` adds `anio` (last calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
 
 ## Clientes, productos, cuentas and centros de costo
 
@@ -130,7 +134,8 @@ sosc-axi clientes                                 # clientes and proveedores, 50
 sosc-axi clientes --tipo proveedor --pagina 2
 sosc-axi productos                                # id, price and IVA rate
 sosc-axi puntosventa                              # number and name
-sosc-axi cuentas                                  # plan de cuentas: codes for sosc-axi mayor
+sosc-axi cuentas                                  # plan de cuentas: ids for asientos, codes for mayor, tipo
+sosc-axi cuentas banco                            # only cuentas whose code, name or rubro match
 sosc-axi centroscosto
 sosc-axi modificadores                            # grupos de modificadores with their modifier productos and prices
 ```

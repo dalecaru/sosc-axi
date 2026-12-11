@@ -28,7 +28,15 @@ test("lists cuentas with code, name and rubro, skipping rubro headings", async (
   expect(await cuentas.run([], undefined)).toEqual({
     cuit: "20123456789",
     count: "1 cuentas",
-    cuentas: [{ id: "14389570", codigo: "01.01.01.003.001", cuenta: "Banco Galicia Cta.Cte.Pesos", rubro: "Banco" }],
+    cuentas: [
+      {
+        id: "14389570",
+        codigo: "01.01.01.003.001",
+        cuenta: "Banco Galicia Cta.Cte.Pesos",
+        rubro: "Banco",
+        tipo: "activo",
+      },
+    ],
   });
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
 });
@@ -39,7 +47,42 @@ test("empty chart", async () => {
   expect(await cuentas.run([], undefined)).toEqual({ cuentas: "0 cuentas" });
 });
 
-test("takes no extra flags", async () => {
+const cuenta = (id: number, arbol: string, nombre: string, rubro: string) => ({
+  id,
+  arbol,
+  cuenta: `${arbol} ${nombre}`,
+  rubro: `${arbol.slice(0, 13)}${rubro}`,
+});
+const PLAN = {
+  items: [
+    cuenta(1, "01.01.01.001.001", "Caja", "Caja"),
+    cuenta(2, "02.01.02.005.001", "Tarjeta Crédito a Pagar - Galicia", "Tarjetas a Pagar"),
+    cuenta(3, "03.01.01.001.001", "Capital Social", "Capital"),
+    cuenta(4, "04.01.01.001.001", "Ventas", "Ventas"),
+    cuenta(5, "04.02.01.001.001", "Alquileres", "Gastos"),
+    cuenta(6, "05.01.01.001.001", "Otra", "Otro"),
+  ],
+};
+
+test("derives the tipo from the code, blank when the code is not in the standard plan", async () => {
   loggedIn();
-  await expectAxiError(cuentas.run(["Caja"], undefined), "VALIDATION_ERROR");
+  mockApi({ "GET /cuentacontable/listado": PLAN });
+  const out = (await cuentas.run([], undefined)) as { cuentas: { tipo: string }[] };
+  expect(out.cuentas.map((c) => c.tipo)).toEqual(["activo", "pasivo", "patrimonio", "ingreso", "egreso", ""]);
+});
+
+test("<busca> filters by code, name or rubro, ignoring case and accents", async () => {
+  loggedIn();
+  mockApi({ "GET /cuentacontable/listado": PLAN });
+  const ids = async (busca: string) =>
+    ((await cuentas.run([busca], undefined)) as { cuentas: { id: string }[] }).cuentas.map((c) => c.id);
+  expect(await ids("CREDITO")).toEqual(["2"]);
+  expect(await ids("04.")).toEqual(["4", "5"]);
+  expect(await ids("gastos")).toEqual(["5"]);
+  expect(await cuentas.run(["nada"], undefined)).toEqual({ cuentas: "0 cuentas matching nada" });
+});
+
+test("takes one <busca> at most", async () => {
+  loggedIn();
+  await expectAxiError(cuentas.run(["Caja", "Banco"], undefined), "VALIDATION_ERROR");
 });
