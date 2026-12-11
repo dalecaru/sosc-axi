@@ -188,10 +188,14 @@ function problems(v: Record<string, unknown>) {
       out.push(`imputaciones[${i}] needs either fd or fh, a positive amount`);
       return;
     }
-    debe += fd;
-    haber += fh;
+    if (cents(fd) !== fd || cents(fh) !== fh) {
+      out.push(`imputaciones[${i}] amount must have at most 2 decimals`);
+      return;
+    }
+    debe += Math.round(fd * 100);
+    haber += Math.round(fh * 100);
   });
-  if (cents(debe) !== cents(haber)) out.push(`debe ${cents(debe)} and haber ${cents(haber)} must match`);
+  if (debe !== haber) out.push(`debe ${debe / 100} and haber ${haber / 100} must match`);
   const huge = nonFinite(v);
   if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
   return out;

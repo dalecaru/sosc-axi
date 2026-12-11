@@ -239,6 +239,17 @@ describe("create", () => {
       },
       "debe 5 and haber 4.99 must match",
     ],
+    [
+      {
+        ...ASIENTO,
+        imputaciones: [
+          { cuid: 1, fd: 1.004 },
+          { cuid: 2, fd: "1.004" },
+          { cuid: 3, fh: 2.008 },
+        ],
+      },
+      "imputaciones[0] amount must have at most 2 decimals; imputaciones[1] amount must have at most 2 decimals; imputaciones[2] amount",
+    ],
   ])("rejects %j", async (body, message) => {
     const calls = mockApi({});
     await expectAxiError(run(["create", "--file", file(body)]), "VALIDATION_ERROR", message);
