@@ -215,6 +215,17 @@ export function periodoFiscal(v: { ejercicio?: string; anio?: string; mes?: stri
   return { ejercicio, query: String(query), when: v.mes ? `${anio}-${v.mes}` : anio };
 }
 
+/** The numeric id positional of `sosc-axi {command} {sub} <id>`. */
+export function comprobanteId(command: string, sub: string, id: string | undefined) {
+  if (!id || !/^\d+$/.test(id)) {
+    throw new AxiError(`numeric ${command} id is required`, "VALIDATION_ERROR", [
+      `sosc-axi ${command} ${sub} <id>`,
+      `Run \`sosc-axi ${command}\` to list ids`,
+    ]);
+  }
+  return id;
+}
+
 /** `{base}/detalle/{id}`: header, accounting lines (imputaciones) and products of one comprobante. */
 export async function detalle(opts: {
   command: ListCommand;
@@ -224,13 +235,7 @@ export async function detalle(opts: {
 }) {
   const { command, party } = opts;
   const { values, positionals } = parse(`${command} view`, opts.args, { usuario: { type: "string" } }, 1);
-  const id = positionals[0];
-  if (!id || !/^\d+$/.test(id)) {
-    throw new AxiError(`numeric ${command} id is required`, "VALIDATION_ERROR", [
-      `sosc-axi ${command} view <id>`,
-      `Run \`sosc-axi ${command}\` to list ids`,
-    ]);
-  }
+  const id = comprobanteId(command, "view", positionals[0]);
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   let res: Detalle;
   try {
