@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { AxiError } from "axi-sdk-js";
 import { api } from "./api.ts";
 import { parse } from "./args.ts";
@@ -275,4 +276,86 @@ export async function detalle(opts: {
     imputaciones,
     ...(productos.length ? { productos } : {}),
   };
+}
+
+// Write plumbing shared by the create subcommands (PUT /{venta,compra,cobro,pago,asiento}).
+
+export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+export const isPositive = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
+export const scalar = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+
+/** AFIP CUIT: 11 digits, the last a mod 11 check digit (11 maps to 0, 10 to 9). */
+export function validCuit(v: unknown) {
+  const d = scalar(v);
+  if (!/^\d{11}$/.test(d)) return false;
+  const sum = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((s, w, i) => s + w * Number(d[i]), 0);
+  const check = 11 - (sum % 11);
+  return (check === 11 ? 0 : check === 10 ? 9 : check) === Number(d[10]);
+}
+
+/** Paths of numbers JSON.parse could not represent (1e400 is Infinity, which JSON.stringify sends as null). */
+export const nonFinite = (v: unknown, path = ""): string[] => {
+  if (typeof v === "number") return Number.isFinite(v) ? [] : [path];
+  if (!v || typeof v !== "object") return [];
+  return Object.entries(v).flatMap(([k, x]) =>
+    nonFinite(x, Array.isArray(v) ? `${path}[${k}]` : path ? `${path}.${k}` : k),
+  );
+};
+
+/** One JSON object from `--file` (`-` reads stdin). */
+export function readBody(file: string | undefined, noun: string, example: string): Record<string, unknown> {
+  if (file === undefined) throw new AxiError("--file is required", "VALIDATION_ERROR", [example]);
+  let text: string;
+  try {
+    text = readFileSync(file === "-" ? 0 : file, "utf8");
+  } catch (error) {
+    throw new AxiError(`cannot read ${file} (${(error as Error).message})`, "VALIDATION_ERROR");
+  }
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    throw new AxiError(`${file} is not valid JSON`, "VALIDATION_ERROR");
+  }
+  if (!isObject(body)) throw new AxiError(`${file} must hold a JSON object (one ${noun})`, "VALIDATION_ERROR");
+  return body;
+}
+
+/**
+ * `PUT {path}` without an id creates. No response schema is published, so the new id is read from `idKeys`.
+ * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice.
+ */
+export async function createComprobante(opts: {
+  path: string;
+  noun: string;
+  body: Record<string, unknown>;
+  idKeys: string[];
+  /** Suggestion for checking whether it was created after all. */
+  check: string;
+  token: string;
+  usuario: string;
+}) {
+  const { path, noun, body } = opts;
+  const retry =
+    typeof body.uniqueid === "string"
+      ? [`Retry with "uniqueid": "${body.uniqueid}" in the JSON so the ${noun} is not created twice`]
+      : [];
+  let res: Record<string, unknown>;
+  try {
+    res =
+      (await api<Record<string, unknown>>(path, { method: "PUT", token: opts.token, body, usuario: opts.usuario })) ??
+      {};
+  } catch (error) {
+    const e = error as AxiError;
+    throw new AxiError(e.message, e.code, [...(e.suggestions ?? []), ...retry]);
+  }
+  const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
+  if (!id) {
+    throw new AxiError(
+      `PUT ${path} answered without a ${noun} id: the ${noun} may or may not have been created`,
+      "API_ERROR",
+      [opts.check, ...retry],
+    );
+  }
+  return { id, res };
 }
