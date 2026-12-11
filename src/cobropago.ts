@@ -22,8 +22,8 @@ import { loadStore } from "./store.ts";
 
 /** Cobros and pagos take the same PUT body and differ only in path, party and idtipo_operacion. */
 const KINDS = {
-  cobros: { noun: "cobro", path: "/cobro", listado: "/cobro/listado", party: "cliente", op: 12 },
-  pagos: { noun: "pago", path: "/pago", listado: "/pago/listado", party: "proveedor", op: 14 },
+  cobros: { noun: "cobro", path: "/cobro", listado: "/cobro/listado", party: "cliente", op: 12, side: "montodebe" },
+  pagos: { noun: "pago", path: "/pago", listado: "/pago/listado", party: "proveedor", op: 14, side: "montohaber" },
 } as const;
 
 type Kind = keyof typeof KINDS;
@@ -44,14 +44,14 @@ flags:
   --dry-run     validate and print the request without sending it
 \`view <id> --body > ${noun}.json\` gives a JSON to edit and pass to \`update\` (replaces the whole ${noun})
 or \`create\` (a copy). \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
-JSON: fecha (AAAA-MM-DD), idclipro (${party} id from \`sosc-axi ${party}s\`), idcuenta (main caja or banco cuenta
+JSON: fecha (AAAA-MM-DD), idclipro (${party} id from \`sosc-axi clientes --tipo ${party}\`), idcuenta (main caja or banco cuenta
 from \`sosc-axi cuentas\`), idcentrocosto (\`sosc-axi centroscosto\`), idprovinciaiibb (\`sosc-axi provincias\`),
 memo, referencia, imputaciones[] (fv amount, cuid: caja or banco cuenta id), one per fondo.
 `;
 };
 
 /** The /pago/detalle as the PUT body: imputaciones are the fondo rows, booked on debe for cobros, haber for pagos. */
-const toBody = (res: Detalle) => {
+const toBody = (res: Detalle, side: "montodebe" | "montohaber") => {
   const c = res.cabecera ?? {};
   const id = (v: unknown) => (v != null ? str(v) : undefined);
   return {
@@ -60,10 +60,10 @@ const toBody = (res: Detalle) => {
     idcuenta: id(c.idcuenta),
     idcentrocosto: id(c.idcentrocosto),
     idprovinciaiibb: id(c.idprovinciaiibb),
-    memo: str(c.memo),
-    referencia: str(c.referencia),
+    memo: scalar(c.memo),
+    referencia: scalar(c.referencia),
     imputaciones: (res.imputaciones ?? []).map((i) => ({
-      fv: cents(num(i.montodebe) || num(i.montohaber)),
+      fv: cents(num(i[side])),
       cuid: str(i.idcuenta),
     })),
   };
@@ -101,7 +101,7 @@ export function problems(v: Record<string, unknown>) {
 }
 
 export function cobropago(command: Kind) {
-  const { noun, path, party, op, listado: base } = KINDS[command];
+  const { noun, path, party, op, side, listado: base } = KINDS[command];
 
   const read = (file: string | undefined, example: string) => {
     const body = readBody(file, noun, example);
@@ -154,7 +154,7 @@ export function cobropago(command: Kind) {
       throw error;
     }
     // Raw JSON, not the usual TOON, so it can be saved, edited and passed to --file.
-    process.stdout.write(`${JSON.stringify(toBody(res), null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(toBody(res, side), null, 2)}\n`);
     return "";
   }
 
@@ -171,7 +171,7 @@ export function cobropago(command: Kind) {
       path,
       noun,
       body,
-      idKeys: ["id", `id${noun}`, "idcomprobante"],
+      idKeys: ["id"],
       check: `Run \`sosc-axi ${command}\` with the --periodo of its fecha to check`,
       token: jwtc,
       usuario,

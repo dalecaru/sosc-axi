@@ -106,16 +106,20 @@ describe("view", () => {
     expect(problems(body)).toEqual([]);
   });
 
-  test("--body of a pago takes the haber side", async () => {
+  test("--body of a pago takes the haber side and keeps memo and referencia as stored", async () => {
     loggedIn();
     mockApi({
-      "GET /pago/detalle/5": { cabecera: {}, imputaciones: [{ montodebe: 0, montohaber: 10.5, idcuenta: 1 }] },
+      "GET /pago/detalle/5": {
+        cabecera: { memo: " nota\n", referencia: "ref " },
+        imputaciones: [{ montodebe: 3, montohaber: 10.5, idcuenta: 1 }],
+      },
     });
     const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
     await pagos(["view", "5", "--body"]);
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
     stdout.mockRestore();
     expect(body.imputaciones).toEqual([{ fv: 10.5, cuid: "1" }]);
+    expect([body.memo, body.referencia]).toEqual([" nota\n", "ref "]);
   });
 
   test("--body of an unknown id is NOT_FOUND; other errors pass through", async () => {
@@ -182,9 +186,9 @@ describe("create", () => {
     expect(calls).toEqual([]);
   });
 
-  test("a pago reads its id from idpago", async () => {
+  test("a pago PUTs /pago", async () => {
     loggedIn();
-    mockApi({ "PUT /pago": { idpago: "8" } });
+    mockApi({ "PUT /pago": { id: "8" } });
     expect((await (pagos(["create", "--file", file(COBRO)]) as Promise<Record<string, unknown>>)).pago).toBe(
       "created 8",
     );
