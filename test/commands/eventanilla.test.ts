@@ -123,10 +123,45 @@ test.each([
   [["--hasta", "2026-02-30"], "--hasta must be AAAA-MM-DD"],
   [["--desde", "2026-02-30", "--hasta", "2026-03-31"], "--desde must be AAAA-MM-DD"],
   [["--hasta", "2026"], "--hasta must be AAAA-MM-DD"],
-  [["--periodo", "mes"], "unknown flag --periodo"],
+  [["--periodo", "mes"], "unknown flag --periodo for `eventanilla`"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();
   const calls = mockApi({});
   await expectAxiError(eventanilla.run(args, undefined), "VALIDATION_ERROR", message);
   expect(calls).toEqual([]);
+});
+
+test("a window starting on the first day AFIP serves is not older than it", async () => {
+  loggedIn();
+  mockApi({
+    "GET /afip/eventanilla?desde=2026-05-01&hasta=2026-07-25": { consulta: { desde: "2026-07-25" }, items: [] },
+  });
+  expect(await eventanilla.run(["--desde", "2026-05-01", "--hasta", "2026-07-25"], undefined)).toEqual({
+    eventanilla: "0 comunicaciones in 2026-07-25 to 2026-07-25",
+    help: ["AFIP serves only the last 90 days, from 2026-07-25; older comunicaciones are not reachable"],
+  });
+});
+
+test("a response without consulta, or an empty body, keeps the asked range", async () => {
+  loggedIn();
+  const args = ["--desde", "2026-09-01", "--hasta", "2026-09-30"];
+  const empty = { eventanilla: "0 comunicaciones in 2026-09-01 to 2026-09-30" };
+  mockApi({ "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-09-30": { items: [] } });
+  expect(await eventanilla.run(args, undefined)).toEqual(empty);
+  mockApi({ "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-09-30": new Response("") });
+  expect(await eventanilla.run(args, undefined)).toEqual(empty);
+});
+
+test("reports the range AFIP answered for, not the asked one", async () => {
+  loggedIn();
+  mockApi({
+    "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-22": {
+      consulta: { desde: "2026-09-01", hasta: "2026-10-20" },
+      items: [],
+    },
+  });
+  const out = (await eventanilla.run(["--desde", "2026-09-01", "--hasta", "2026-10-22"], undefined)) as {
+    eventanilla: string;
+  };
+  expect(out.eventanilla).toContain("2026-09-01 to 2026-10-20");
 });

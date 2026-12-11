@@ -30,7 +30,9 @@ test("no flags at all says so", () => {
 });
 
 test("missing flag value is a VALIDATION_ERROR", () => {
-  expect(error(() => parse("login", ["--usuario"], FLAGS))).toMatchObject({ code: "VALIDATION_ERROR" });
+  const e = error(() => parse("login", ["--usuario"], FLAGS));
+  expect(e).toMatchObject({ code: "VALIDATION_ERROR", message: "Option '--usuario <value>' argument missing" });
+  expect(e.suggestions).toEqual(["valid flags for `login`: --usuario, --password-stdin (--help always allowed)"]);
 });
 
 test("extra positionals point at the command help", () => {

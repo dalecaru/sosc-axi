@@ -43,10 +43,12 @@
     "lint:fix": "biome check --write .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p scripts",
     "sync:openapi": "bun scripts/sync-openapi.ts",
-    "prepublishOnly": "bun run build"
+    "prepublishOnly": "bun run build",
+    "mutate": "stryker run"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
+    "@stryker-mutator/core": "^10.1.1",
     "@types/bun": "latest",
     "@types/node": "^20",
     "axi-sdk-js": "^0.1.13",

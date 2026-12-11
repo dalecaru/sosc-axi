@@ -62,7 +62,7 @@ async function run(args: string[]) {
     }
     items = rows.slice(start - (first - 1) * 50, want);
     // Only the last page's length gives the total, for the page count.
-    if (items.length && page.rows.length === 50 && p < page.paginas) {
+    if (page.rows.length === 50 && p < page.paginas) {
       p = page.paginas;
       page = await listado(p, 50);
     }
@@ -88,14 +88,14 @@ async function run(args: string[]) {
       const rows = Array.isArray(page?.items) ? page.items : [];
       for (const c of rows) seen.add(str(c.id));
       // An empty page ends the list even if paginas claims more.
-      total = rows.length ? num(page?.paginas) : 0;
+      total = rows.length ? num(page.paginas) : 0;
     }
     return seen;
   };
-  const [isCliente, isProveedor] = tipo ? [] : await Promise.all([ids("cliente"), ids("proveedor")]);
+  const sideIds = tipo ? undefined : await Promise.all([ids("cliente"), ids("proveedor")]);
   const tipoOf = (id: string) => {
-    if (tipo) return tipo;
-    const [c, p] = [isCliente!.has(id), isProveedor!.has(id)];
+    if (!sideIds) return tipo;
+    const [c, p] = sideIds.map((s) => s.has(id));
     if (!c && !p)
       throw new AxiError(`Row ${id} is in neither the cliente nor the proveedor list; cannot label it`, "API_ERROR", [
         "Run again, or with `--tipo cliente` or `--tipo proveedor`",

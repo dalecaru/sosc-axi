@@ -25,6 +25,10 @@ const loggedIn = (extra: Partial<{ cuit: string; cached: boolean }> = {}) =>
     },
   });
 
+test("wraps the cuit module", () => {
+  expect(cuits.module).toBe("cuit");
+});
+
 describe("list", () => {
   test("requires a logged-in account", async () => {
     await expectAxiError(cuits.run([], undefined), "AUTH_REQUIRED", "No SOS Contador account is logged in");
@@ -42,7 +46,15 @@ describe("list", () => {
       { cuit: "20123456789", nombre: "Ana Perez", active: "*" },
       { cuit: "30712345671", nombre: "Estudio SRL", active: "" },
     ]);
-    expect(loadStore().accounts["ana@x.com"]!.cuits.map((c) => c.jwtc)).toEqual(["cached", undefined]);
+    expect(out.help).toEqual(["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"]);
+    expect(loadStore().accounts["ana@x.com"]!.cuits).toEqual([
+      { id: "11", cuit: "20123456789", nombre: "Ana Perez", jwtc: "cached" },
+      { id: "22", cuit: "30712345671", nombre: "Estudio SRL" },
+    ]);
+  });
+
+  test("rejects unknown flags", async () => {
+    await expectAxiError(cuits.run(["--x"], undefined), "VALIDATION_ERROR", "unknown flag --x for `cuits`");
   });
 
   test("--usuario lists another account", async () => {
@@ -85,7 +97,29 @@ describe("use", () => {
     loggedIn({ cached: false });
     const calls = mockApi({ "GET /cuit/listado": LISTADO, ...creds() });
     await cuits.run(["use", "20123456789"], undefined);
-    expect(calls.map((c) => c.path)).toEqual(["/cuit/listado", "/cuit/credentials/11"]);
+    expect(calls.map((c) => [c.path, c.auth])).toEqual([
+      ["/cuit/listado", `Bearer ${JWT}`],
+      ["/cuit/credentials/11", `Bearer ${JWT}`],
+    ]);
+  });
+
+  test("--usuario selects for another account, CUIT without a name", async () => {
+    loggedIn();
+    const calls = mockApi({
+      "GET /cuit/listado": { items: [{ id: 22, cuit: "30712345671" }] },
+      "GET /cuit/credentials/22": { jwt: "jwtc-22" },
+    });
+    const out = (await cuits.run(["use", "30712345671", "--usuario", "bob@x.com"], undefined)) as Record<
+      string,
+      unknown
+    >;
+    expect(out.cuit).toBe("30712345671 is now active for bob@x.com");
+    expect(calls.map((c) => c.auth)).toEqual(["Bearer bob-jwt", "Bearer bob-jwt"]);
+    expect(loadStore().accounts["bob@x.com"]!.cuit).toBe("22");
+  });
+
+  test("rejects unknown flags", async () => {
+    await expectAxiError(cuits.run(["use", "--x"], undefined), "VALIDATION_ERROR", "unknown flag --x for `cuits use`");
   });
 
   test("re-selecting the active CUIT refreshes its credentials", async () => {
@@ -99,11 +133,12 @@ describe("use", () => {
   test("unknown CUIT is NOT_FOUND", async () => {
     loggedIn();
     mockApi({ "GET /cuit/listado": LISTADO });
-    await expectAxiError(
+    const e = await expectAxiError(
       cuits.run(["use", "27999999999"], undefined),
       "NOT_FOUND",
       "CUIT 27999999999 is not available for ana@x.com",
     );
+    expect(e.suggestions).toEqual(["Run `sosc-axi cuits` to list the CUITs this account can use"]);
   });
 
   test("the internal id is not accepted", async () => {
@@ -119,7 +154,12 @@ describe("use", () => {
   });
 
   test("requires a CUIT", async () => {
-    await expectAxiError(cuits.run(["use"], undefined), "VALIDATION_ERROR", "CUIT number (11 digits) is required");
+    const e = await expectAxiError(
+      cuits.run(["use"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT number (11 digits) is required",
+    );
+    expect(e.suggestions).toEqual(["sosc-axi cuits use 20123456789"]);
   });
 });
 
@@ -138,13 +178,13 @@ describe.each([
     const calls = mockApi({
       [`GET ${path}`]: {
         [`${sub}_fechadecalculo`]: "2026-10-22T03:00:00.000Z",
-        [`${sub}_totaldeuda`]: 4961210.85,
+        [`${sub}_totaldeuda`]: 14961210.85,
         [`${sub}_enviar`]: null,
       },
     });
     expect(await cuits.run([sub], undefined)).toEqual({
       cuit: "20123456789",
-      [sub]: { fechadecalculo: "2026-10-22", totaldeuda: "4961210.85", enviar: "" },
+      [sub]: { fechadecalculo: "2026-10-22", totaldeuda: "14961210.85", enviar: "" },
     });
     expect(calls).toEqual([{ method: "GET", path, auth: "Bearer jwtc-11", body: undefined }]);
   });
@@ -159,6 +199,25 @@ describe.each([
 
   test("takes no extra flags", async () => {
     active();
-    await expectAxiError(cuits.run([sub, "--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
+    await expectAxiError(
+      cuits.run([sub, "--pagina", "2"], undefined),
+      "VALIDATION_ERROR",
+      `unknown flag --pagina for \`cuits ${sub}\``,
+    );
+  });
+
+  test("--usuario reads another account", async () => {
+    seed({
+      default: "ana@x.com",
+      accounts: {
+        "ana@x.com": { jwt: JWT, cuits: [] },
+        "bob@x.com": { jwt: "b", cuit: "22", cuits: [{ id: "22", cuit: "30712345671", jwtc: "jwtc-22" }] },
+      },
+    });
+    const calls = mockApi({ [`GET ${path}`]: {} });
+    expect(await cuits.run([sub, "--usuario", "bob@x.com"], undefined)).toEqual({
+      [sub]: `no ${label} data calculated for 30712345671`,
+    });
+    expect(calls[0]!.auth).toBe("Bearer jwtc-22");
   });
 });

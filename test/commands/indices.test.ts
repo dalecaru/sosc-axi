@@ -36,7 +36,18 @@ test("empty listing", async () => {
   expect(await indices.run([], undefined)).toEqual({ indices: "0 indices" });
 });
 
-test("takes no extra flags", async () => {
+test("an empty response body is an empty listing", async () => {
   loggedIn();
-  await expectAxiError(indices.run(["--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
+  mockApi({ "GET /indiceaniomes/listado": new Response("") });
+  expect(await indices.run([], undefined)).toEqual({ indices: "0 indices" });
+});
+
+test("an unknown flag lists the valid ones", async () => {
+  loggedIn();
+  const error = await expectAxiError(
+    indices.run(["--pagina", "2"], undefined),
+    "VALIDATION_ERROR",
+    "unknown flag --pagina for `indices`",
+  );
+  expect(error.suggestions).toEqual(["valid flags for `indices`: --usuario (--help always allowed)"]);
 });

@@ -93,3 +93,26 @@ test.each([
   await expectAxiError(sumasysaldos.run(args, undefined), "VALIDATION_ERROR", message);
   expect(calls).toEqual([]);
 });
+
+test("names itself on bad flags", async () => {
+  await expectAxiError(sumasysaldos.run(["--x"], undefined), "VALIDATION_ERROR", "for `sumasysaldos`");
+});
+
+test("reports the range the API clamped to, or the requested one when it echoes none", async () => {
+  loggedIn();
+  mockApi({
+    "GET /sumasysaldos/listado/2026?fechadesde=2026-01-01&fechahasta=2026-03-01": {
+      fechadesde: "2026-01-01T03:00:00.000Z",
+      fechahasta: "2026-02-28T03:00:00.000Z",
+    },
+    "GET /sumasysaldos/listado/2026?fechadesde=2026-01-02&fechahasta=2026-03-01": null,
+  });
+  expect(
+    await sumasysaldos.run(["--desde", "2025-12-31", "--hasta", "2026-02-28", "--ejercicio", "2026"], undefined),
+  ).toEqual({
+    sumasysaldos: "0 cuentas with movements in 2026-01-01 to 2026-02-28",
+  });
+  expect(await sumasysaldos.run(["--desde", "2026-01-01", "--hasta", "2026-02-28"], undefined)).toEqual({
+    sumasysaldos: "0 cuentas with movements in 2026-01-01 to 2026-02-28",
+  });
+});

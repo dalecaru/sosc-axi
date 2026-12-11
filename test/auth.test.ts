@@ -40,7 +40,8 @@ describe("findCuits", () => {
       cuits: [{ idcuit: 1, cuit: "20-12345678-9", razonsocial: " Ana " }],
       nested: {
         list: [
-          { id_cuit: 2, cuit: 30712345671, razon_social: "SRL" },
+          { id_cuit: 2, cuit: 30712345671, razon_social: " SRL " },
+          { id: 4, cuit: "1234-5678" },
           { id: 3, cuit: "27111111111" },
         ],
       },
@@ -49,18 +50,21 @@ describe("findCuits", () => {
     expect(findCuits(payload)).toEqual([
       { id: "1", cuit: "20123456789", nombre: "later wins" },
       { id: "2", cuit: "30712345671", nombre: "SRL" },
+      { id: "4", cuit: "12345678", nombre: undefined },
       { id: "3", cuit: "27111111111", nombre: undefined },
     ]);
   });
 
   test("ignores objects without an id or with a too-short cuit", () => {
-    expect(findCuits({ a: { cuit: "20123456789" }, b: { id: 1, cuit: "123" }, c: null, d: "x" })).toEqual([]);
+    expect(findCuits({ a: { cuit: "20123456789" }, b: { id: 1, cuit: "1-2-3-4-5-6-7" }, c: null, d: "x" })).toEqual([]);
   });
 });
 
 describe("token", () => {
   test("first non-empty string key wins, bearer prefix stripped", () => {
     expect(token({ jwt: "", token: "Bearer abc" }, ["jwt", "token"])).toBe("abc");
+    expect(token({ jwt: "bearer  abc" }, ["jwt"])).toBe("abc");
+    expect(token({ jwt: "abc bearer x" }, ["jwt"])).toBe("abc bearer x");
   });
 
   test("missing or non-object payload", () => {
@@ -104,6 +108,15 @@ describe("activeCuit", () => {
     expect((await activeCuit(s))[2]).toBe("fresh");
     expect(calls[0]!.auth).toBe("Bearer user-jwt");
     expect(loadStore().accounts["ana@x.com"]!.cuits[0]!.jwtc).toBe("fresh");
+  });
+
+  test.each([
+    [{ jwtc: "a", jwt: "b", token: "c" }, "a"],
+    [{ jwt: "b", token: "c" }, "b"],
+    [{ token: "c" }, "c"],
+  ])("credentials token is read from jwtc, then jwt, then token (%p)", async (res, expected) => {
+    mockApi({ "GET /cuit/credentials/11": res });
+    expect((await activeCuit(store()))[2]).toBe(expected);
   });
 
   test("no credentials in the response", async () => {

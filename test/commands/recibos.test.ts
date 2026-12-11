@@ -44,3 +44,7 @@ test("has no view (the API has no recibo detalle)", async () => {
   loggedIn();
   await expectAxiError(recibos.run(["view", "1"], undefined), "VALIDATION_ERROR", "unexpected argument");
 });
+
+test("wraps the recibo module", () => {
+  expect(recibos.module).toBe("recibo");
+});

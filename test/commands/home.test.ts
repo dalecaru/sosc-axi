@@ -8,6 +8,19 @@ test("no account: definitive empty state pointing at login", () => {
   expect(home()).toEqual({ accounts: "0 accounts logged in", help: [expect.stringContaining("sosc-axi login")] });
 });
 
+test("default pointing at a removed account is the empty state", () => {
+  seed({ default: "zoe@x.com", accounts: { "ana@x.com": { jwt: "x", cuits: [] } } });
+  expect(home()).toMatchObject({ accounts: "0 accounts logged in" });
+});
+
+test("active CUIT without a name", () => {
+  seed({
+    default: "ana@x.com",
+    accounts: { "ana@x.com": { jwt: "x", cuits: [{ id: "11", cuit: "20123456789" }], cuit: "11" } },
+  });
+  expect(home()).toMatchObject({ cuit: "20123456789" });
+});
+
 test("default account with an active CUIT", () => {
   seed({
     default: "ana@x.com",
@@ -28,7 +41,10 @@ test("default account with an active CUIT", () => {
 test("no CUIT selected and several accounts", () => {
   seed({
     default: "ana@x.com",
-    accounts: { "ana@x.com": { jwt: "x", cuits: [] }, "bob@x.com": { jwt: "y", cuits: [] } },
+    accounts: {
+      "ana@x.com": { jwt: "x", cuits: [{ id: "11", cuit: "20123456789" }] },
+      "bob@x.com": { jwt: "y", cuits: [] },
+    },
   });
   const out = home() as { cuit: string; help: string[] };
   expect(out.cuit).toBe("none selected");

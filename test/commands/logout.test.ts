@@ -30,9 +30,16 @@ test("removes the default account and promotes the next one", async () => {
 });
 
 test("--usuario removes a non-default account and keeps the default", async () => {
-  two();
-  await logout.run(["--usuario", "bob@x.com"], undefined);
-  expect(loadStore().default).toBe("ana@x.com");
+  seed({
+    default: "carl@x.com",
+    accounts: {
+      "ana@x.com": { jwt: "a", cuits: [] },
+      "bob@x.com": { jwt: "b", cuits: [] },
+      "carl@x.com": { jwt: "c", cuits: [] },
+    },
+  });
+  await logout.run(["--usuario", "ana@x.com"], undefined);
+  expect(loadStore().default).toBe("carl@x.com");
 });
 
 test("logging out the last account points at login", async () => {
@@ -43,5 +50,9 @@ test("logging out the last account points at login", async () => {
 });
 
 test("rejects positionals", async () => {
-  await expectAxiError(logout.run(["ana@x.com"], undefined), "VALIDATION_ERROR", "unexpected argument");
+  await expectAxiError(
+    logout.run(["ana@x.com"], undefined),
+    "VALIDATION_ERROR",
+    "unexpected argument ana@x.com for `logout`",
+  );
 });

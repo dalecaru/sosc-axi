@@ -340,3 +340,142 @@ describe("update and delete", () => {
     expect(e.suggestions).toContain(`sosc-axi asientos ${sub} <id>`);
   });
 });
+
+describe("contract details", () => {
+  test.each([
+    [[], "unknown flag --x for `asientos`"],
+    [["view", "5"], "unknown flag --x for `asientos view`"],
+    [["create"], "unknown flag --x for `asientos create`"],
+    [["update", "5"], "unknown flag --x for `asientos update`"],
+    [["delete", "5"], "unknown flag --x for `asientos delete`"],
+  ])("%p names itself on bad flags", async (args, message) => {
+    await expectAxiError(run([...args, "--x"]), "VALIDATION_ERROR", message);
+  });
+
+  test.each([
+    [["--periodo", "x"], /^--periodo must be one of hoy, ayer, semana, mes, mes_anterior, anio$/],
+    [["--pagina", "0"], /^--pagina must be a positive integer$/],
+    [["--registros", "x"], /^--registros must be a positive integer$/],
+  ])("list rejects %p", async (args, message) => {
+    await expectAxiError(run(args), "VALIDATION_ERROR", message);
+  });
+
+  test("a null listing is empty", async () => {
+    loggedIn();
+    mockApi({ "GET /asiento/listado/mes?pagina=1&registros=50": null });
+    expect(await run([])).toEqual({ asientos: "0 asientos in mes" });
+  });
+
+  test("view needs a numeric id, hinting the usage", async () => {
+    const e = await expectAxiError(run(["view", "x"]), "VALIDATION_ERROR");
+    expect(e.suggestions).toContain("sosc-axi asientos view <id>");
+  });
+
+  test("view --body keeps only the ids it has", async () => {
+    loggedIn();
+    mockApi({
+      "GET /asiento/detalle/5": { cabecera: { fecha: "2026-10-20", idprovinciaiibb: 19 } },
+      "GET /asiento/detalle/6": null,
+    });
+    const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
+    await run(["view", "5", "--body"]);
+    await run(["view", "6", "--body"]);
+    const bodies = stdout.mock.calls.map((c) => JSON.parse(String(c[0])));
+    stdout.mockRestore();
+    expect(bodies).toEqual([
+      { fecha: "2026-10-20", memo: "", idprovinciaiibb: "19", imputaciones: [] },
+      { fecha: "", memo: "", imputaciones: [] },
+    ]);
+  });
+
+  const BAL = [
+    { cuid: 1, fd: 5 },
+    { cuid: 2, fh: 5 },
+  ];
+  test.each([
+    [{ fecha: undefined }, "fecha must be AAAA-MM-DD"],
+    [{ idprovinciaiibb: "x" }, "idprovinciaiibb must be a numeric id"],
+    [{ idcentrocosto: "12a" }, "idcentrocosto must be a numeric id"],
+    [{ idcentrocosto: "a12" }, "idcentrocosto must be a numeric id"],
+    [{ imputaciones: "x" }, "imputaciones must be an array of at least 2"],
+    [
+      { imputaciones: [{ ...BAL[0], cuid: "12a" }, BAL[1]] },
+      "imputaciones[0].cuid must be a cuenta id (sosc-axi cuentas)",
+    ],
+    [
+      { imputaciones: [{ ...BAL[0], cuid: "a12" }, BAL[1]] },
+      "imputaciones[0].cuid must be a cuenta id (sosc-axi cuentas)",
+    ],
+    [
+      {
+        imputaciones: [
+          { cuid: 1, fd: -5, fh: 5 },
+          { cuid: 2, fd: 5, fh: -5 },
+        ],
+      },
+      "imputaciones[0] needs either fd or fh, a positive amount; imputaciones[1] needs either fd or fh, a positive amount",
+    ],
+    [{ x: Number.POSITIVE_INFINITY, y: [Number.POSITIVE_INFINITY] }, "numbers out of range: x, y[0]"],
+  ])("rejects %j exactly", async (patch, message) => {
+    // JSON.stringify writes Infinity as null; put it back so the file holds it.
+    const path = file({});
+    writeFileSync(path, JSON.stringify({ ...ASIENTO, ...patch }).replace(/null/g, "1e400"));
+    const e = await expectAxiError(run(["create", "--file", path]), "VALIDATION_ERROR");
+    expect(e.message).toBe(`invalid asiento: ${message}`);
+  });
+
+  test("accepts a null memo", async () => {
+    expect((await run(["create", "--file", file({ ...ASIENTO, memo: null }), "--dry-run"])).request).toBeDefined();
+  });
+
+  test("the file must hold one asiento", async () => {
+    await expectAxiError(run(["create", "--file", file([])]), "VALIDATION_ERROR", /\(one asiento\)$/);
+  });
+
+  test("create and update without --file show an example", async () => {
+    const e1 = await expectAxiError(run(["create"]), "VALIDATION_ERROR", "--file is required");
+    expect(e1.suggestions).toEqual(["sosc-axi asientos create --file asiento.json --dry-run"]);
+    const e2 = await expectAxiError(run(["update", "5"]), "VALIDATION_ERROR", "--file is required");
+    expect(e2.suggestions).toEqual(["sosc-axi asientos update 5 --file asiento.json --dry-run"]);
+  });
+
+  test.each([{ idasiento: 8 }, { idcomprobante: 8 }])("create reads the new id from %j", async (res) => {
+    loggedIn();
+    mockApi({ "PUT /asiento": res });
+    expect((await run(["create", "--file", file(ASIENTO)])).asiento).toBe("created 8");
+  });
+
+  test("create without an id names the asiento in the retry hint", async () => {
+    loggedIn();
+    mockApi({ "PUT /asiento": {} });
+    const e = await expectAxiError(
+      run(["create", "--file", file({ ...ASIENTO, uniqueid: "u1" })]),
+      "API_ERROR",
+      "without a asiento id",
+    );
+    expect(e.suggestions).toContain('Retry with "uniqueid": "u1" in the JSON so the asiento is not created twice');
+  });
+
+  test("update reports and hints; a deleted one hints a new one", async () => {
+    loggedIn();
+    mockApi({
+      "GET /asiento/detalle/5": DETALLE,
+      "PUT /asiento/5": { ok: true },
+      "GET /asiento/detalle/7": { cabecera: { idtipo_operacion: 103, fechabaja: "2026-12-11" } },
+    });
+    expect(await run(["update", "5", "--file", file(ASIENTO)])).toEqual({
+      asiento: "updated 5",
+      help: ["Run `sosc-axi asientos view 5` to check it"],
+    });
+    const e = await expectAxiError(run(["update", "7", "--file", file(ASIENTO)]), "VALIDATION_ERROR", "is deleted");
+    expect(e.suggestions).toEqual(["Create a new one: `sosc-axi asientos create --file asiento.json`"]);
+  });
+
+  test("delete without --yes hints both steps", async () => {
+    const e = await expectAxiError(run(["delete", "5"]), "VALIDATION_ERROR", "needs --yes");
+    expect(e.suggestions).toEqual([
+      "Run `sosc-axi asientos view 5` to check it is the right one",
+      "sosc-axi asientos delete 5 --yes",
+    ]);
+  });
+});

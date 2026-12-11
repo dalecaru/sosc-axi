@@ -203,6 +203,7 @@ bun test
 bun run typecheck
 bun run lint               # Biome lint + format check (lint:fix to apply)
 bun run build              # dist/sosc-axi.js
+bun run mutate             # Stryker mutation testing (~10 min), report in reports/mutation/
 ```
 
 ## Agent skill

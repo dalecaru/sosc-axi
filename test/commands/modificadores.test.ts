@@ -57,7 +57,18 @@ test("empty listing", async () => {
   expect(await modificadores.run([], undefined)).toEqual({ grupos: "0 grupos" });
 });
 
-test("takes no extra flags", async () => {
+test("an empty response body is an empty listing", async () => {
   loggedIn();
-  await expectAxiError(modificadores.run(["--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
+  mockApi({ "GET /grupomodificador/listado": new Response("") });
+  expect(await modificadores.run([], undefined)).toEqual({ grupos: "0 grupos" });
+});
+
+test("an unknown flag lists the valid ones", async () => {
+  loggedIn();
+  const error = await expectAxiError(
+    modificadores.run(["--pagina", "2"], undefined),
+    "VALIDATION_ERROR",
+    "unknown flag --pagina for `modificadores`",
+  );
+  expect(error.suggestions).toEqual(["valid flags for `modificadores`: --usuario (--help always allowed)"]);
 });

@@ -2,7 +2,10 @@ import { describe, expect, setSystemTime, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
+  amount,
+  asientoDetalle,
   createComprobante,
   detalle,
   listado,
@@ -96,9 +99,25 @@ describe("listado", () => {
 
   test("empty states", async () => {
     loggedIn();
-    mockApi({ "GET /x/hoy?pagina=1&registros=50": { items: [] }, "GET /x/hoy?pagina=101&registros=50": {} });
+    mockApi({
+      "GET /x/hoy?pagina=1&registros=50": { items: [] },
+      "GET /x/hoy?pagina=101&registros=50": {},
+      "GET /x/ayer?pagina=1&registros=50": new Response("null"),
+    });
     expect(await run(["--periodo", "hoy"])).toEqual({ compras: "0 compras in hoy" });
     expect(await run(["--periodo", "hoy", "--pagina", "3"])).toEqual({ compras: "0 compras on page 3 (hoy)" });
+    expect(await run(["--periodo", "ayer"])).toEqual({ compras: "0 compras in ayer" });
+  });
+
+  test("--desde and --hasta go together, hinting a full range", async () => {
+    loggedIn();
+    mockApi({});
+    const e = await expectAxiError(
+      run(["--hasta", "2026-01-31"]),
+      "VALIDATION_ERROR",
+      "--desde and --hasta go together",
+    );
+    expect(e.suggestions).toEqual(["sosc-axi compras --desde 2026-01-01 --hasta 2026-01-31"]);
   });
 
   test.each([
@@ -109,6 +128,8 @@ describe("listado", () => {
     [["--desde", "2026-02-01", "--hasta", "2026-02-30"], "--hasta must be AAAA-MM-DD"],
     [["--pagina", "0"], "--pagina must be a positive integer"],
     [["--registros", "x"], "--registros must be a positive integer"],
+    [["--registros", "01"], "--registros must be a positive integer"],
+    [["--registros", "1x"], "--registros must be a positive integer"],
   ])("rejects %p before calling the API", async (args, message) => {
     loggedIn();
     const calls = mockApi({});
@@ -175,6 +196,7 @@ describe("listado consulta", () => {
     ],
     [["--cliente", "1", "--modo", "facturas"], "--modo can't be combined"],
     [["--numero", "1-x"], "--numero must be <n> or <desde>-<hasta>"],
+    [["--numero", "x7"], "--numero must be <n> or <desde>-<hasta>"],
     [["--puntoventa", "5,"], "--puntoventa must be a positive integer"],
     [["--tipo", "ND"], "--tipo must be one of F, NC"],
     [["--cliente", "0"], "--cliente must be a positive integer"],
@@ -186,6 +208,13 @@ describe("listado consulta", () => {
     const calls = mockApi({});
     await expectAxiError(search(args), "VALIDATION_ERROR", message);
     expect(calls).toEqual([]);
+  });
+
+  test("clashes hint at --desde/--hasta", async () => {
+    loggedIn();
+    mockApi({});
+    const e = await expectAxiError(search(["--tipo", "F", "--periodo", "hoy"]), "VALIDATION_ERROR");
+    expect(e.suggestions).toEqual(["Use --desde/--hasta for the dates"]);
   });
 
   test("listings without consulta have no filter flags", async () => {
@@ -265,7 +294,24 @@ describe("detalle", () => {
     const out = await view(["9"]);
     expect(out.memo).toBe("nota");
     expect(out.productos).toEqual([{ codigo: "0001", producto: "X", cantidad: 2, unitario: 5.5, alicuota: 21 }]);
-    expect((await view(["8"])).id).toBe("8");
+    const bare = {
+      id: "8",
+      fecha: "",
+      factura: "-0000-00000000",
+      proveedor: "",
+      cuit: "",
+      cae: "",
+      cuenta: "",
+      centrocosto: "",
+      imputaciones: [],
+    };
+    expect(await view(["8"])).toEqual(bare);
+    mockApi({ "GET /compra/detalle/8": new Response("null") });
+    expect(await view(["8", "--usuario", "ana@x.com"])).toEqual(bare);
+  });
+
+  test("names the subcommand in flag errors", async () => {
+    await expectAxiError(view(["8", "--x"]), "VALIDATION_ERROR", "unknown flag --x for `compras view`");
   });
 
   test("unknown id is NOT_FOUND; other API errors pass through", async () => {
@@ -277,10 +323,13 @@ describe("detalle", () => {
     const e = await expectAxiError(view(["1"]), "NOT_FOUND", "compras 1 not found");
     expect(e.suggestions).toEqual(["Run `sosc-axi compras` to list ids"]);
     await expectAxiError(view(["2"]), "API_ERROR", "otra cosa");
+    mockApi({ "GET /compra/detalle/3": new Response('{"error":"Imposible cargar"}', { status: 401 }) });
+    await expectAxiError(view(["3"]), "AUTH_REQUIRED", "Imposible cargar");
   });
 
-  test.each([[[]], [["abc"]]])("requires a numeric id (%p)", async (args) => {
-    await expectAxiError(view(args), "VALIDATION_ERROR", "numeric compras id is required");
+  test.each([[[]], [["abc"]], [["12a"]], [["a12"]]])("requires a numeric id (%p)", async (args) => {
+    const e = await expectAxiError(view(args), "VALIDATION_ERROR", "numeric compras id is required");
+    expect(e.suggestions).toEqual(["sosc-axi compras view <id>", "Run `sosc-axi compras` to list ids"]);
   });
 });
 
@@ -302,6 +351,10 @@ describe("periodoFiscal", () => {
   test.each([
     [{ ejercicio: "26" }, "--ejercicio must be AAAA"],
     [{ anio: "abcd" }, "--anio must be AAAA"],
+    [{ ejercicio: "20261" }, "--ejercicio must be AAAA"],
+    [{ ejercicio: "x2026" }, "--ejercicio must be AAAA"],
+    [{ mes: "011" }, "--mes must be MM (01-12)"],
+    [{ mes: "101" }, "--mes must be MM (01-12)"],
     [{ ejercicio: "2025", anio: "2026" }, "--anio requires --mes"],
     [{ mes: "9" }, "--mes must be MM (01-12)"],
     [{ mes: "13" }, "--mes must be MM (01-12)"],
@@ -336,18 +389,40 @@ describe("write plumbing", () => {
       usuario: "ana@x.com",
     });
 
-  test("readBody requires --file and names the noun when the JSON is not one object", () => {
+  test("readBody requires --file and names the noun when the JSON is not one object", async () => {
     const file = join(mkdtempSync(join(tmpdir(), "body-")), "a.json");
     writeFileSync(file, "[]");
     expect(() => readBody(file, "asiento", "x")).toThrow("must hold a JSON object (one asiento)");
     writeFileSync(file, '{"a":1}');
     expect(readBody(file, "asiento", "x")).toEqual({ a: 1 });
     expect(() => readBody(undefined, "asiento", "x")).toThrow("--file is required");
+    const e = await expectAxiError(
+      Promise.resolve().then(() => readBody(undefined, "asiento", "sosc-axi asientos create --file a.json")),
+      "VALIDATION_ERROR",
+    );
+    expect(e.suggestions).toEqual(["sosc-axi asientos create --file a.json"]);
+  });
+
+  test("readBody - reads stdin", () => {
+    const src = fileURLToPath(new URL("../src/comprobantes.ts", import.meta.url));
+    const p = Bun.spawnSync(
+      [
+        "bun",
+        "-e",
+        `import { readBody } from ${JSON.stringify(src)}; console.log(JSON.stringify(readBody("-", "x", "y")))`,
+      ],
+      { stdin: Buffer.from('{"a":1}') },
+    );
+    expect(p.stdout.toString().trim()).toBe('{"a":1}');
   });
 
   test("createComprobante PUTs the body and reads the first numeric id key", async () => {
     const calls = mockApi({ "PUT /asiento": { idasiento: "x", id: 42 } });
     expect(await create({ fecha: "2026-01-01" })).toEqual({ id: "42", res: { idasiento: "x", id: 42 } });
+    mockApi({ "PUT /asiento": { idasiento: "4x", id: 43 } });
+    expect((await create({})).id).toBe("43");
+    mockApi({ "PUT /asiento": { idasiento: "x4", id: 44 } });
+    expect((await create({})).id).toBe("44");
     expect(calls[0]).toMatchObject({ method: "PUT", path: "/asiento", body: { fecha: "2026-01-01" } });
   });
 
@@ -363,6 +438,29 @@ describe("write plumbing", () => {
     expect(validCuit("50000000016")).toBe(true);
     expect(validCuit(20123456789)).toBe(false);
     expect(validCuit(null)).toBe(false);
+    expect(validCuit("20000000060")).toBe(true);
+    expect(validCuit("500000000160")).toBe(false);
     expect(nonFinite({ a: [1, Number.POSITIVE_INFINITY], b: { c: Number.NaN } })).toEqual(["a[1]", "b.c"]);
+  });
+});
+
+test("amount takes numbers and decimal strings only", () => {
+  expect(amount("100.00")).toBe(100);
+  expect(amount(["5"])).toBeNaN();
+  expect(amount("1e3")).toBeNaN();
+});
+
+describe("asientoDetalle", () => {
+  test("sends the token; unknown ids are NOT_FOUND, other errors pass through", async () => {
+    const calls = mockApi({
+      "GET /asiento/detalle/1": { cabecera: { id: 1 } },
+      "GET /asiento/detalle/2": { error: "Error: Imposible cargar detalles del asiento" },
+      "GET /asiento/detalle/3": new Response('{"error":"Imposible cargar"}', { status: 401 }),
+    });
+    expect(await asientoDetalle("1", "cobros", "jwtc-11", "ana@x.com")).toEqual({ cabecera: { id: 1 } });
+    expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+    const e = await expectAxiError(asientoDetalle("2", "cobros", "t", "u"), "NOT_FOUND", "cobro 2 not found");
+    expect(e.suggestions).toEqual(["Run `sosc-axi cobros` to list ids"]);
+    await expectAxiError(asientoDetalle("3", "cobros", "t", "u"), "AUTH_REQUIRED");
   });
 });

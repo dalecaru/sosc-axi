@@ -41,3 +41,10 @@ test("takes no extra flags", async () => {
   loggedIn();
   await expectAxiError(centroscosto.run(["--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
 });
+
+test("names itself on bad flags, takes --usuario, and a null listing is empty", async () => {
+  loggedIn();
+  await expectAxiError(centroscosto.run(["--x"], undefined), "VALIDATION_ERROR", "for `centroscosto`");
+  mockApi({ "GET /centrocosto/listado": null });
+  expect(await centroscosto.run(["--usuario", "ana@x.com"], undefined)).toEqual({ centroscosto: "0 centros de costo" });
+});

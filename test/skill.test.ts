@@ -17,4 +17,6 @@ test("SKILL.md has valid frontmatter and stays a stub", () => {
 
 test("refuses to grow past the stub cap", () => {
   expect(() => createSkillMarkdown(10)).toThrow("keep it a stub under 10");
+  const size = createSkillMarkdown().length;
+  expect(createSkillMarkdown(size)).toHaveLength(size);
 });

@@ -42,7 +42,18 @@ test("empty listing", async () => {
   expect(await unidades.run([], undefined)).toEqual({ unidades: "0 unidades" });
 });
 
-test("takes no extra flags", async () => {
+test("an empty response body is an empty listing", async () => {
   loggedIn();
-  await expectAxiError(unidades.run(["--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
+  mockApi({ "GET /unidad/listado": new Response("") });
+  expect(await unidades.run([], undefined)).toEqual({ unidades: "0 unidades" });
+});
+
+test("an unknown flag lists the valid ones", async () => {
+  loggedIn();
+  const error = await expectAxiError(
+    unidades.run(["--pagina", "2"], undefined),
+    "VALIDATION_ERROR",
+    "unknown flag --pagina for `unidades`",
+  );
+  expect(error.suggestions).toEqual(["valid flags for `unidades`: --usuario (--help always allowed)"]);
 });

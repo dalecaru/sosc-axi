@@ -10,7 +10,7 @@ const two = () =>
     default: "ana@x.com",
     accounts: {
       "ana@x.com": { jwt: jwt({ exp: 4102444800 }), cuits: [{ id: "11", cuit: "20123456789" }], cuit: "11" },
-      "bob@x.com": { jwt: jwt(), cuits: [] },
+      "bob@x.com": { jwt: jwt(), cuits: [{ id: "22", cuit: "30712345671" }] },
     },
   });
 
@@ -29,10 +29,14 @@ describe("list", () => {
       { usuario: "ana@x.com", default: "*", cuit: "20123456789", session: "valid until 2100-01-01T00:00Z" },
       { usuario: "bob@x.com", default: "", cuit: "", session: "unknown expiry" },
     ]);
+    expect(out.help).toEqual([
+      "Run `sosc-axi accounts use <usuario>` to switch the default account",
+      "Run `sosc-axi login --usuario <email>` in a terminal to add another account",
+    ]);
   });
 
   test("rejects unknown flags", async () => {
-    await expectAxiError(accounts.run(["--all"], undefined), "VALIDATION_ERROR");
+    await expectAxiError(accounts.run(["--all"], undefined), "VALIDATION_ERROR", "unknown flag --all for `accounts`");
   });
 });
 
@@ -58,10 +62,15 @@ describe("use", () => {
   });
 
   test("requires a usuario", async () => {
-    await expectAxiError(accounts.run(["use"], undefined), "VALIDATION_ERROR", "usuario is required");
+    const e = await expectAxiError(accounts.run(["use"], undefined), "VALIDATION_ERROR", "usuario is required");
+    expect(e.suggestions).toEqual(["sosc-axi accounts use <usuario>"]);
   });
 
   test("rejects extra arguments", async () => {
-    await expectAxiError(accounts.run(["use", "a", "b"], undefined), "VALIDATION_ERROR", "unexpected argument b");
+    await expectAxiError(
+      accounts.run(["use", "a", "b"], undefined),
+      "VALIDATION_ERROR",
+      "unexpected argument b for `accounts use`",
+    );
   });
 });

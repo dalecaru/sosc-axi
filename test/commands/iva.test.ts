@@ -108,11 +108,18 @@ test("nothing declared is an empty state", async () => {
   expect(await iva.run(["--ejercicio", "2025"], undefined)).toEqual({ iva: "0 movimientos in 2025" });
 });
 
+test("an empty response body is an empty state", async () => {
+  loggedIn();
+  mockApi({ "GET /iva/listado/2025?anio=2025&mes=00": new Response("") });
+  expect(await iva.run(["--ejercicio", "2025"], undefined)).toEqual({ iva: "0 movimientos in 2025" });
+});
+
 test.each([
   [["--mes", "13"], "--mes must be MM"],
   [["--anio", "26"], "--anio must be AAAA"],
   [["--anio", "2026"], "--anio requires --mes"],
   [["ventas"], "unexpected argument ventas"],
+  [["--x"], "unknown flag --x for `iva`"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();
   const calls = mockApi({});

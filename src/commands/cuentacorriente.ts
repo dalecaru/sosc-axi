@@ -36,8 +36,9 @@ type Movimiento = {
 };
 
 function party(m: Movimiento) {
-  const [, cuit = "", nombre = str(m.clipro)] = str(m.clipro).match(/^(\d{11})\s+(.*)$/) ?? [];
-  return { cuit, nombre: nombre.trim() };
+  const clipro = str(m.clipro);
+  const match = clipro.match(/^(\d{11})\s+(.*)$/);
+  return match ? { cuit: match[1]!, nombre: match[2]! } : { cuit: "", nombre: clipro };
 }
 
 // "Saldo anterior" rows have no comprobante and carry their label in letra.

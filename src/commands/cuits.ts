@@ -47,7 +47,7 @@ async function use(args: string[]) {
 
   const store = loadStore();
   const [usuario, account] = resolveAccount(store, values.usuario);
-  const match = (list: Cuit[]) => list.find((c) => c.cuit.replace(/\D/g, "") === wanted);
+  const match = (list: Cuit[]) => list.find((c) => c.cuit === wanted);
 
   let cuit = match(account.cuits);
   if (!cuit) {

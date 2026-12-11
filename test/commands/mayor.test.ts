@@ -106,3 +106,34 @@ test.each([
   await expectAxiError(mayor.run(args, undefined), "VALIDATION_ERROR", message);
   expect(calls).toEqual([]);
 });
+
+test.each([["a1"], ["1a"]])("rejects the cuenta %p with a hint", async (cuenta) => {
+  const e = await expectAxiError(mayor.run([cuenta], undefined), "VALIDATION_ERROR", "cuenta code is required");
+  expect(e.suggestions).toEqual(["Run `sosc-axi cuentas` to list cuenta codes"]);
+});
+
+test.each([
+  [["01", "--x"], "unknown flag --x for `mayor`"],
+  [["01", "--pagina", "0"], /^--pagina must be a positive integer$/],
+  [["01", "--registros", "x"], /^--registros must be a positive integer$/],
+])("rejects %p", async (args, message) => {
+  await expectAxiError(mayor.run(args, undefined), "VALIDATION_ERROR", message);
+});
+
+test("NOT_FOUND hints the cuentas; non-API errors pass through; a null listing is empty", async () => {
+  loggedIn();
+  mockApi({
+    "GET /mayor/listado/2025?arbol=99&pagina=1&registros=50": { error: "reading 'fechadesde'" },
+    "GET /mayor/listado/2025?arbol=98&pagina=1&registros=50": new Response(
+      JSON.stringify({ error: "reading 'fechadesde'" }),
+      { status: 401 },
+    ),
+    "GET /mayor/listado/2025?arbol=97&pagina=1&registros=50": null,
+  });
+  const e = await expectAxiError(mayor.run(["99", "--ejercicio", "2025"], undefined), "NOT_FOUND");
+  expect(e.suggestions).toEqual(["Run `sosc-axi cuentas` to list cuenta codes"]);
+  await expectAxiError(mayor.run(["98", "--ejercicio", "2025"], undefined), "AUTH_REQUIRED");
+  expect(await mayor.run(["97", "--ejercicio", "2025"], undefined)).toEqual({
+    mayor: "0 movimientos for cuenta 97 in 2025",
+  });
+});

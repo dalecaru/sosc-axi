@@ -293,7 +293,7 @@ export async function detalle(opts: {
 // Write plumbing shared by the create subcommands (PUT /{venta,compra,cobro,pago,asiento}).
 
 export const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-export const isPositive = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
+export const isPositive = (v: unknown) => Number.isFinite(v) && (v as number) > 0;
 export const scalar = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
 /** AFIP CUIT: 11 digits, the last a mod 11 check digit (11 maps to 0, 10 to 9). */
@@ -359,7 +359,7 @@ export async function createComprobante(opts: {
       {};
   } catch (error) {
     const e = error as AxiError;
-    throw new AxiError(e.message, e.code, [...(e.suggestions ?? []), ...retry]);
+    throw new AxiError(e.message, e.code, [...e.suggestions, ...retry]);
   }
   const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
   if (!id) {
