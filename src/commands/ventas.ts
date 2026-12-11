@@ -9,15 +9,13 @@ import {
   comprobanteId,
   createComprobante,
   detalle,
-  isObject,
-  isPositive,
+  FACTURA,
+  facturaProblems,
   listado,
-  nonFinite,
   oneOf,
   readBody,
   scalar,
   str,
-  validCuit,
 } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
@@ -46,7 +44,7 @@ flags:
   --registros   rows per page (default 50)
   --numero      número or range, e.g. 102 or 100-110
   --puntoventa  punto de venta numbers, comma-separated
-  --tipo        F, NC, ND, comma-separated
+  --tipo        F, C (nota de crédito), D (nota de débito), comma-separated
   --cliente     listing: cliente ids (\`sosc-axi clientes\`); email: cliente id, instead of looking it up
   --file        JSON body of the venta (PUT /venta in the API docs), - reads stdin
   --yes         confirm the delete
@@ -60,7 +58,7 @@ without --periodo, --modo or --cae.
 without a CAE; \`uniqueid\` (generated unless the JSON has one) keeps a retry from creating it twice.
 \`update\` replaces the venta with the whole JSON (\`view\` does not print it in this shape).
 \`delete\` removes the venta; SOS Contador decides whether one with a CAE can be deleted.
-JSON: idtipo_operacion, fecha, idclipro or cuitclipro, fcncnd (F, NC, ND), letra, puntoventa,
+JSON: idtipo_operacion, fecha, idclipro or cuitclipro, fcncnd (F, C, D), letra, puntoventa,
 numero, memo, referencia, descuento, uniqueid, imputaciones[] (i, a, v),
 productos[] (id, u unit, fc quantity, fu unit price, fa IVA rate)
 examples:
@@ -80,57 +78,7 @@ examples:
   sosc-axi ventas email 933742304 --email ana@example.com
 `;
 
-const FCNCND = ["F", "NC", "ND"];
-const LETRAS = ["A", "B", "C", "E", "M"];
-const ALICUOTAS = [0, 2.5, 5, 10.5, 21, 27];
-
-function problems(v: Record<string, unknown>) {
-  const out: string[] = [];
-  if (!FCNCND.includes(v.fcncnd as string)) out.push(`fcncnd must be one of ${FCNCND.join(", ")}`);
-  if (!LETRAS.includes(v.letra as string)) out.push(`letra must be one of ${LETRAS.join(", ")}`);
-  if (!Number.isInteger(v.puntoventa) || !isPositive(v.puntoventa)) out.push("puntoventa must be a positive integer");
-  if (v.cuitclipro != null && !validCuit(v.cuitclipro)) out.push(`cuitclipro ${v.cuitclipro} is not a valid CUIT`);
-  if (v.cuitclipro == null && v.idclipro == null) out.push("idclipro or cuitclipro is required");
-  if (v.idclipro != null && !/^\d+$/.test(scalar(v.idclipro))) out.push("idclipro must be a numeric cliente id");
-  if (v.fecha != null && new Date(String(v.fecha)).toJSON()?.slice(0, 10) !== v.fecha) {
-    out.push("fecha must be AAAA-MM-DD");
-  }
-  if (v.uniqueid !== undefined && !(typeof v.uniqueid === "string" && v.uniqueid && v.uniqueid === v.uniqueid.trim())) {
-    out.push("uniqueid must be a non-empty string without surrounding spaces");
-  }
-  if (v.descuento != null && !(typeof v.descuento === "number" && Number.isFinite(v.descuento) && v.descuento >= 0)) {
-    out.push("descuento must be a number >= 0");
-  }
-  const list = (key: string) => {
-    const l = v[key] === undefined ? [] : v[key];
-    if (!Array.isArray(l)) out.push(`${key} must be an array`);
-    return Array.isArray(l) ? (l as unknown[]) : [];
-  };
-  const productos = list("productos");
-  const imputaciones = list("imputaciones");
-  if (!productos.length && !imputaciones.length) out.push("at least one producto or imputacion is required");
-  productos.forEach((p, i) => {
-    if (!isObject(p)) {
-      out.push(`productos[${i}] must be an object`);
-      return;
-    }
-    if (!isPositive(p.fc)) out.push(`productos[${i}].fc must be a positive number`);
-    if (!isPositive(p.fu)) out.push(`productos[${i}].fu must be a positive number`);
-    if (p.fa != null && !ALICUOTAS.includes(p.fa as number)) {
-      out.push(`productos[${i}].fa must be one of ${ALICUOTAS.join(", ")}`);
-    }
-  });
-  imputaciones.forEach((m, i) => {
-    if (!isObject(m)) {
-      out.push(`imputaciones[${i}] must be an object`);
-      return;
-    }
-    if (!isPositive(m.v)) out.push(`imputaciones[${i}].v must be a positive number`);
-  });
-  const huge = nonFinite(v);
-  if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
-  return out;
-}
+const problems = (v: Record<string, unknown>) => facturaProblems(v, "venta");
 
 async function create(args: string[]) {
   const { values } = parse("ventas create", args, {
@@ -343,7 +291,7 @@ export const ventas: Command = {
           party: "cliente",
           args,
           flags: { modo: { type: "string" }, cae: { type: "string" } },
-          consulta: { path: "/venta/consulta", tipos: FCNCND },
+          consulta: { path: "/venta/consulta", tipos: FACTURA.venta.fcncnd },
           path: (periodo, v) =>
             `/venta/listado/${oneOf("modo", v.modo, MODOS) ?? "facturas"}/${periodo}/${oneOf("cae", v.cae, CAES) ?? "todas"}`,
         });

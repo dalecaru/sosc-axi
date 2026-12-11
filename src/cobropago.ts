@@ -6,6 +6,7 @@ import {
   amount,
   asientoDetalle,
   cents,
+  checkTipo,
   comprobanteId,
   createComprobante,
   type Detalle,
@@ -110,18 +111,7 @@ export function cobropago(command: Kind) {
     return body;
   };
 
-  /** update and delete check the id is a cobro (or pago) first. Returns whether it is already deleted. */
-  async function guard(id: string, token: string, usuario: string) {
-    const c = (await asientoDetalle(id, command, token, usuario)).cabecera ?? {};
-    if (num(c.idtipo_operacion) !== op) {
-      throw new AxiError(
-        `${id} is not a ${noun} (idtipo_operacion ${str(c.idtipo_operacion) || "unknown"})`,
-        "VALIDATION_ERROR",
-        [`Run \`sosc-axi ${command}\` to list ids`],
-      );
-    }
-    return Boolean(str(c.fechabaja));
-  }
+  const guard = (id: string, token: string, usuario: string) => checkTipo({ id, command, noun, op }, token, usuario);
 
   async function view(args: string[]) {
     if (!args.includes("--body")) {

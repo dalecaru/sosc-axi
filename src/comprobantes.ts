@@ -382,7 +382,7 @@ export const amount = (v: unknown) =>
  */
 export async function asientoDetalle(
   id: string,
-  command: "asientos" | "cobros" | "pagos",
+  command: "asientos" | "compras" | "cobros" | "pagos",
   token: string,
   usuario: string,
 ): Promise<Detalle> {
@@ -397,4 +397,119 @@ export async function asientoDetalle(
     }
     throw error;
   }
+}
+
+/**
+ * update and delete check the id is a comprobante of the command (by idtipo_operacion) first.
+ * Returns whether it is already deleted (DELETE only sets fechabaja).
+ */
+export async function checkTipo(
+  opts: { id: string; command: "compras" | "cobros" | "pagos"; noun: string; op: number },
+  token: string,
+  usuario: string,
+) {
+  const { id, command, noun, op } = opts;
+  const c = (await asientoDetalle(id, command, token, usuario)).cabecera ?? {};
+  if (num(c.idtipo_operacion) !== op) {
+    throw new AxiError(
+      `${id} is not a ${noun} (idtipo_operacion ${str(c.idtipo_operacion) || "unknown"})`,
+      "VALIDATION_ERROR",
+      [`Run \`sosc-axi ${command}\` to list ids`],
+    );
+  }
+  return Boolean(str(c.fechabaja));
+}
+
+/**
+ * fcncnd is one letter (F factura, C nota de crédito, D nota de débito, R recibo): the API keeps only the
+ * first one, so "NC" would be saved as "N". Compras also take letra O (otros) and punto de venta 0.
+ */
+export const FACTURA = {
+  venta: { fcncnd: ["F", "C", "D"], letras: ["A", "B", "C", "E", "M"] },
+  compra: { fcncnd: ["F", "C", "D", "R"], letras: ["A", "B", "C", "E", "M", "O"] },
+};
+const ALICUOTAS = [0, 2.5, 5, 10.5, 21, 27];
+const isDate = (v: unknown) => typeof v === "string" && new Date(v).toJSON()?.slice(0, 10) === v;
+
+/** Validation of the PUT /venta and PUT /compra bodies. */
+export function facturaProblems(v: Record<string, unknown>, kind: "venta" | "compra") {
+  const compra = kind === "compra";
+  const { fcncnd, letras } = FACTURA[kind];
+  const out: string[] = [];
+  if (!fcncnd.includes(v.fcncnd as string)) out.push(`fcncnd must be one of ${fcncnd.join(", ")}`);
+  if (!letras.includes(v.letra as string)) out.push(`letra must be one of ${letras.join(", ")}`);
+  if (!Number.isInteger(v.puntoventa) || !(isPositive(v.puntoventa) || (compra && v.puntoventa === 0))) {
+    out.push(`puntoventa must be a ${compra ? "non-negative" : "positive"} integer`);
+  }
+  if (compra && !(Number.isInteger(v.numero) && isPositive(v.numero))) out.push("numero must be a positive integer");
+  if (v.cuitclipro != null && !validCuit(v.cuitclipro)) out.push(`cuitclipro ${v.cuitclipro} is not a valid CUIT`);
+  if (v.cuitclipro == null && v.idclipro == null) out.push("idclipro or cuitclipro is required");
+  if (v.idclipro != null && !/^\d+$/.test(scalar(v.idclipro))) out.push("idclipro must be a numeric id");
+  // The API fails on a compra without fechaiva ("Cannot read properties of undefined (reading 'split')").
+  for (const k of compra ? ["fecha", "fechaiva"] : ["fecha"]) {
+    if ((compra || v[k] != null) && !isDate(v[k])) out.push(`${k} must be AAAA-MM-DD`);
+  }
+  for (const k of ["idcuenta", "idcentrocosto", "idprovinciaiibb"]) {
+    if (v[k] != null && !/^\d+$/.test(scalar(v[k]))) out.push(`${k} must be a numeric id`);
+  }
+  if (v.uniqueid !== undefined && !(typeof v.uniqueid === "string" && v.uniqueid && v.uniqueid === v.uniqueid.trim())) {
+    out.push("uniqueid must be a non-empty string without surrounding spaces");
+  }
+  if (v.descuento != null && !(typeof v.descuento === "number" && Number.isFinite(v.descuento) && v.descuento >= 0)) {
+    out.push("descuento must be a number >= 0");
+  }
+  const list = (key: string) => {
+    const l = v[key] === undefined ? [] : v[key];
+    if (!Array.isArray(l)) out.push(`${key} must be an array`);
+    return Array.isArray(l) ? (l as unknown[]) : [];
+  };
+  const productos = list("productos");
+  const imputaciones = list("imputaciones");
+  if (!productos.length && !imputaciones.length) out.push("at least one producto or imputacion is required");
+  productos.forEach((p, i) => {
+    if (!isObject(p)) {
+      out.push(`productos[${i}] must be an object`);
+      return;
+    }
+    if (!isPositive(p.fc)) out.push(`productos[${i}].fc must be a positive number`);
+    if (!isPositive(p.fu)) out.push(`productos[${i}].fu must be a positive number`);
+    if (p.fa != null && !ALICUOTAS.includes(p.fa as number)) {
+      out.push(`productos[${i}].fa must be one of ${ALICUOTAS.join(", ")}`);
+    }
+    if (compra && !/^\d+$/.test(scalar(p.cuid)))
+      out.push(`productos[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+  });
+  imputaciones.forEach((m, i) => {
+    if (!isObject(m)) {
+      out.push(`imputaciones[${i}] must be an object`);
+      return;
+    }
+    if (!compra) {
+      if (!isPositive(m.v)) out.push(`imputaciones[${i}].v must be a positive number`);
+      return;
+    }
+    // A compra imputacion books its imputa rows (concepto i, alicuota a, amount v) on its cuenta (cuid); a row's
+    // own cuid overrides it. The API books rows without one on the first imputacion's cuid.
+    if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    const rows = Array.isArray(m.imputa) ? (m.imputa as unknown[]) : [];
+    if (!rows.length) out.push(`imputaciones[${i}].imputa must be a non-empty array`);
+    rows.forEach((r, j) => {
+      const at = `imputaciones[${i}].imputa[${j}]`;
+      if (!isObject(r)) {
+        out.push(`${at} must be an object`);
+        return;
+      }
+      if (typeof r.i !== "string" || !r.i) out.push(`${at}.i must be a concepto (neto, nogravado, percepcioniva...)`);
+      if (r.cuid != null && !/^\d+$/.test(scalar(r.cuid)))
+        out.push(`${at}.cuid must be a cuenta id (sosc-axi cuentas)`);
+      if (r.a != null && !ALICUOTAS.includes(amount(r.a))) out.push(`${at}.a must be one of ${ALICUOTAS.join(", ")}`);
+      // Rounding rows can be negative (the API books -0.02 percepciones), so only 0 is refused.
+      const fv = Math.abs(amount(typeof r.v === "string" ? r.v.replace(/^-/, "") : r.v));
+      if (!(fv > 0)) out.push(`${at}.v must be a non-zero amount`);
+      else if (cents(fv) !== fv) out.push(`${at}.v must have at most 2 decimals`);
+    });
+  });
+  const huge = nonFinite(v);
+  if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
+  return out;
 }

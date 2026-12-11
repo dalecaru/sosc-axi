@@ -58,7 +58,14 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   // The API reports most failures as HTTP 200 with {"error": "Error: ..."}.
   const bodyError = data && typeof data === "object" && typeof (data as { error?: unknown }).error === "string";
   if (!res.ok || bodyError) {
-    throw new AxiError(`SOS Contador: ${apiMessage(data) ?? `HTTP ${res.status}`}`, "API_ERROR");
+    const message = apiMessage(data) ?? `HTTP ${res.status}`;
+    // The server times out its own requests (30 s) yet often finishes them: live DELETEs went through.
+    const timeout = /timeout/i.test(message) && method !== "GET";
+    throw new AxiError(
+      `SOS Contador: ${message}`,
+      "API_ERROR",
+      timeout ? ["The change may have gone through: check it before retrying"] : [],
+    );
   }
   return (binary ? bytes : data) as T;
 }

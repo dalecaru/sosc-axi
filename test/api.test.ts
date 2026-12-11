@@ -88,6 +88,14 @@ describe("errors", () => {
     await expectAxiError(api("/x"), "API_ERROR", /^SOS Contador: CUIT inexistente$/);
   });
 
+  test("a server timeout on a write says it may have gone through; on a read it does not", async () => {
+    const timeout = { error: "RequestError: Timeout: Request failed to complete in 30000ms" };
+    mockApi({ "DELETE /x": timeout, "GET /x": timeout });
+    const e = await expectAxiError(api("/x", { method: "DELETE" }), "API_ERROR", "Timeout");
+    expect(e.suggestions).toEqual(["The change may have gone through: check it before retrying"]);
+    expect((await expectAxiError(api("/x"), "API_ERROR", "Timeout")).suggestions).toEqual([]);
+  });
+
   test("non-ok status falls back to a truncated text body, then to the status", async () => {
     mockApi({
       "GET /long": new Response("x".repeat(500), { status: 500 }),
