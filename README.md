@@ -54,7 +54,7 @@ sosc-axi ventas --modo notascredito --cae sincae --periodo mes_anterior
 sosc-axi compras --desde 2026-01-01 --hasta 2026-03-31 --pagina 2
 sosc-axi ventas --cliente 25101884 --desde 2026-01-01 --hasta 2026-06-30
 sosc-axi ventas --puntoventa 5 --tipo F --numero 100-110   # this month unless --desde/--hasta
-sosc-axi compras --proveedor 8769368 --tipo NC
+sosc-axi compras --proveedor 8769368 --tipo C    # C nota de crédito, D nota de débito
 sosc-axi ventas view 933742304                    # one invoice with imputaciones and productos
 sosc-axi cobros --periodo mes_anterior            # money in
 sosc-axi pagos view 930159905                     # one payment with imputaciones
@@ -65,7 +65,7 @@ sosc-axi recibos                                  # receipts, list only
 
 ## Issuing ventas
 
-`ventas create` issues a real fiscal document (factura, nota de crédito or nota de débito) from a JSON body shaped like `PUT /venta` in the [API docs](#api-spec). It is validated before anything is sent:
+`ventas create` issues a real fiscal document (factura, nota de crédito or nota de débito) from a JSON body shaped like `PUT /venta` in the [API docs](#api-spec) (`fcncnd` is `F`, `C` or `D`). It is validated before anything is sent:
 
 ```sh
 sosc-axi ventas create --file venta.json --dry-run   # validate and show the request, send nothing
@@ -94,6 +94,19 @@ sosc-axi pagos delete 973955919 --yes                # marks it deleted; a secon
 ```
 
 `update` and `delete` check the id is a cobro (or a pago) first. `delete` marks it deleted: listings leave it out, `view` shows it with the date, and `update` refuses it.
+
+## Recording compras
+
+`compras` records purchases from a JSON body shaped like `PUT /compra` in the [API docs](#api-spec). Each imputacion books `imputa` rows (`i` concepto such as `neto` or `percepcioniva`, `a` IVA rate, `v` amount) on its cuenta (`cuid`); SOS Contador computes the IVA. A row's own `cuid` overrides that cuenta, and rows without one go on the first imputacion's `cuid`, so give each row its own:
+
+```sh
+sosc-axi compras view 931760031 --body > compra.json   # as the JSON create and update take
+sosc-axi compras create --file compra.json --dry-run   # validate and show the request, send nothing
+sosc-axi compras update 931760031 --file compra.json   # replace it with the whole JSON
+sosc-axi compras delete 931760031 --yes                # marks it deleted; a second delete is a no-op
+```
+
+`fcncnd` is one letter (`F`, `C` nota de crédito, `D` nota de débito, `R` recibo). `fechaiva` is required, and the API does not return it, so `--body` sets it to `fecha`. The API does not refuse a repeated número. `update` and `delete` check the id is a compra first; deleted ones behave like deleted cobros.
 
 ## Cuenta corriente
 

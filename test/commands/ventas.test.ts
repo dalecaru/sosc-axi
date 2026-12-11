@@ -37,8 +37,8 @@ test("--modo and --cae go in the path", async () => {
 test("filters search /venta/consulta and reject --cae", async () => {
   loggedIn();
   const calls = mockApi({ "POST /venta/consulta?pagina=1&registros=50": { items: [] } });
-  await ventas.run(["--tipo", "NC", "--desde", "2026-01-01", "--hasta", "2026-01-31"], undefined);
-  expect(calls[0]!.body).toMatchObject({ tipo_factura: ["NC"] });
+  await ventas.run(["--tipo", "C", "--desde", "2026-01-01", "--hasta", "2026-01-31"], undefined);
+  expect(calls[0]!.body).toMatchObject({ tipo_factura: ["C"] });
   await expectAxiError(ventas.run(["--tipo", "F", "--cae", "sincae"], undefined), "VALIDATION_ERROR", "--cae can't");
 });
 
@@ -156,14 +156,14 @@ describe("create", () => {
   });
 
   test.each([
-    [{ fcncnd: "X" }, "fcncnd must be one of F, NC, ND"],
+    [{ fcncnd: "X" }, "fcncnd must be one of F, C, D"],
     [{ letra: "Z" }, "letra must be one of A, B, C, E, M"],
     [{ puntoventa: 0 }, "puntoventa must be a positive integer"],
     [{ cuitclipro: "20123456789" }, "cuitclipro 20123456789 is not a valid CUIT"],
     [{ cuitclipro: undefined }, "idclipro or cuitclipro is required"],
     [{ cuitclipro: ["50000000016"] }, "is not a valid CUIT"],
-    [{ cuitclipro: undefined, idclipro: {} }, "idclipro must be a numeric cliente id"],
-    [{ idclipro: "abc" }, "idclipro must be a numeric cliente id"],
+    [{ cuitclipro: undefined, idclipro: {} }, "idclipro must be a numeric id"],
+    [{ idclipro: "abc" }, "idclipro must be a numeric id"],
     [{ fecha: "22/10/2026" }, "fecha must be AAAA-MM-DD"],
     [{ descuento: -1 }, "descuento must be a number >= 0"],
     [{ productos: [] }, "at least one producto or imputacion is required"],
@@ -181,7 +181,7 @@ describe("create", () => {
     [{ uniqueid: " " }, "uniqueid must be a non-empty string"],
     [{ uniqueid: " u-1 " }, "uniqueid must be a non-empty string without surrounding spaces"],
     [{ cuitclipro: " 50000000016 " }, "is not a valid CUIT"],
-    [{ idclipro: " 77 " }, "idclipro must be a numeric cliente id"],
+    [{ idclipro: " 77 " }, "idclipro must be a numeric id"],
   ])("rejects %j before calling the API", async (patch, message) => {
     const calls = mockApi({});
     await expectAxiError(create(["--file", file({ ...VENTA, ...patch }), "--dry-run"]), "VALIDATION_ERROR", message);

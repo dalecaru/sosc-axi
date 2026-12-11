@@ -1,5 +1,9 @@
-import { expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { compras } from "../../src/commands/compras.ts";
+import { facturaProblems } from "../../src/comprobantes.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "../helpers.ts";
 
 useSandbox();
@@ -20,14 +24,14 @@ test("lists purchases of the month, naming the proveedor", async () => {
   expect(out.compras[0]!.proveedor).toBe("TELECOM");
 });
 
-test("filters search /compra/consulta by proveedor and tipo R", async () => {
+test("filters search /compra/consulta by proveedor and tipo R or C", async () => {
   loggedIn();
   const calls = mockApi({ "POST /compra/consulta?pagina=1&registros=50": { items: [{ id: 1 }] } });
   await compras.run(
-    ["--proveedor", "8769368", "--tipo", "R", "--desde", "2026-01-01", "--hasta", "2026-01-31"],
+    ["--proveedor", "8769368", "--tipo", "R,C", "--desde", "2026-01-01", "--hasta", "2026-01-31"],
     undefined,
   );
-  expect(calls[0]!.body).toMatchObject({ idclipro: [8769368], tipo_factura: ["R"] });
+  expect(calls[0]!.body).toMatchObject({ idclipro: [8769368], tipo_factura: ["R", "C"] });
 });
 
 test("has no --modo flag", async () => {
@@ -41,9 +45,244 @@ test("surfaces API errors", async () => {
   await expectAxiError(compras.run([], undefined), "API_ERROR", "Período no válido");
 });
 
-test("view <id> shows one compra", async () => {
-  loggedIn();
-  mockApi({ "GET /compra/detalle/931760031": { cabecera: { clipro: "X" } } });
-  const out = (await compras.run(["view", "931760031"], undefined)) as Record<string, unknown>;
-  expect(out.proveedor).toBe("X");
+const run = (args: string[]) => compras.run(args, undefined) as Promise<Record<string, unknown>>;
+const asiento = (op: number, fechabaja: string | null = null) => ({ cabecera: { idtipo_operacion: op, fechabaja } });
+const file = (body: unknown) => {
+  const path = join(mkdtempSync(join(tmpdir(), "compra-")), "compra.json");
+  writeFileSync(path, JSON.stringify(body));
+  return path;
+};
+
+/** A factura C like the one live-tested on 998255193. */
+const COMPRA = {
+  fecha: "2026-12-11",
+  fechaiva: "2026-12-11",
+  idclipro: 27181700,
+  idcuenta: 38331155,
+  fcncnd: "F",
+  letra: "C",
+  puntoventa: 99,
+  numero: 999001,
+  idcentrocosto: 51106,
+  memo: "sosc-axi test",
+  uniqueid: "u-1",
+  imputaciones: [{ imputa: [{ i: "nogravado", a: 0, v: 1 }], cuid: 38331155 }],
+};
+
+/** /compra/detalle of a nota de débito with percepciones booked on both sides, and a -0.02 rounding row. */
+const DETALLE = {
+  cabecera: {
+    id: 938962742,
+    fecha: "2026-09-25T03:00:00.000Z",
+    idclipro: 5197030,
+    clipro: "X",
+    fcncnd: "D",
+    letra: "A",
+    puntoventa: 3,
+    numero: 120,
+    idcuenta: 24913054,
+    idcentrocosto: 51106,
+    idprovinciaiibb: 19,
+    memo: "",
+    referencia: null,
+    descuento: null,
+  },
+  imputaciones: [
+    { identificador: "neto", alicuota: 10.5, montodebe: 13404.9, montohaber: 0, idcuenta: 24913054 },
+    { identificador: "percepcionotra", alicuota: 0, montodebe: 536.2, montohaber: -536.2, idcuenta: 14389675 },
+    { identificador: "percepcionotra", alicuota: 0, montodebe: -0.02, montohaber: 0.02, idcuenta: 14389675 },
+  ],
+  productos: [],
+};
+
+describe("view", () => {
+  test("shows one compra, and the date of a deleted one", async () => {
+    loggedIn();
+    mockApi({
+      "GET /compra/detalle/931760031": { cabecera: { id: 931760031, clipro: "X" } },
+      "GET /asiento/detalle/931760031": asiento(4),
+      "GET /compra/detalle/5": { cabecera: { id: 5 } },
+      "GET /asiento/detalle/5": asiento(4, "2026-12-11T04:51:57.540Z"),
+    });
+    const out = await run(["view", "931760031"]);
+    expect(out.proveedor).toBe("X");
+    expect(out.deleted).toBeUndefined();
+    expect((await run(["view", "5"])).deleted).toBe("2026-12-11");
+  });
+
+  const body = async (detalle: unknown) => {
+    loggedIn();
+    mockApi({ "GET /compra/detalle/5": detalle });
+    const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
+    try {
+      expect(await compras.run(["view", "5", "--body"], undefined)).toBe("");
+      return JSON.parse(String(stdout.mock.calls[0]![0]));
+    } finally {
+      stdout.mockRestore();
+    }
+  };
+
+  test("--body groups the imputaciones by cuenta and passes validation", async () => {
+    const out = await body(DETALLE);
+    expect(out).toEqual({
+      fecha: "2026-09-25",
+      fechaiva: "2026-09-25",
+      idclipro: "5197030",
+      fcncnd: "D",
+      letra: "A",
+      puntoventa: 3,
+      numero: 120,
+      idcuenta: "24913054",
+      idcentrocosto: "51106",
+      idprovinciaiibb: "19",
+      memo: "",
+      referencia: "",
+      imputaciones: [
+        { imputa: [{ i: "neto", a: 10.5, v: 13404.9, cuid: "24913054" }], cuid: "24913054" },
+        {
+          imputa: [
+            { i: "percepcionotra", a: 0, v: 536.2, cuid: "14389675" },
+            { i: "percepcionotra", a: 0, v: -0.02, cuid: "14389675" },
+          ],
+          cuid: "14389675",
+        },
+      ],
+    });
+    expect(facturaProblems(out, "compra")).toEqual([]);
+  });
+
+  test("--body of a nota de crédito takes the haber side, and keeps descuento", async () => {
+    const out = await body({
+      cabecera: { ...DETALLE.cabecera, fcncnd: "C", descuento: 5 },
+      imputaciones: [{ identificador: "neto", alicuota: 21, montodebe: 0, montohaber: 100, idcuenta: 1 }],
+    });
+    expect(out.imputaciones).toEqual([{ imputa: [{ i: "neto", a: 21, v: 100, cuid: "1" }], cuid: "1" }]);
+    expect(out.descuento).toBe(5);
+  });
+
+  test("--body refuses a compra with productos", async () => {
+    loggedIn();
+    mockApi({ "GET /compra/detalle/5": { ...DETALLE, productos: [{ producto: "x" }] } });
+    await expectAxiError(run(["view", "5", "--body"]), "VALIDATION_ERROR", "has productos");
+  });
+
+  test("--body of an unknown id is NOT_FOUND; other errors pass through", async () => {
+    loggedIn();
+    mockApi({
+      "GET /compra/detalle/1": { error: "Error: Imposible cargar detalles de la compra" },
+      "GET /compra/detalle/2": { error: "Error: boom" },
+      "GET /compra/detalle/3": null,
+    });
+    await expectAxiError(run(["view", "1", "--body"]), "NOT_FOUND", "compra 1 not found");
+    await expectAxiError(run(["view", "2", "--body"]), "API_ERROR", "boom");
+    expect((await body(null)).imputaciones).toEqual([]);
+  });
+});
+
+describe("validation", () => {
+  test("accepts the live-tested body, a recibo with punto de venta 0 and string amounts", () => {
+    expect(facturaProblems(COMPRA, "compra")).toEqual([]);
+    const recibo = { ...COMPRA, fcncnd: "R", letra: "O", puntoventa: 0 };
+    expect(
+      facturaProblems(
+        { ...recibo, imputaciones: [{ imputa: [{ i: "neto", a: "21", v: "-0.02" }], cuid: "1" }] },
+        "compra",
+      ),
+    ).toEqual([]);
+  });
+
+  test.each([
+    [{ fcncnd: "NC" }, "fcncnd must be one of F, C, D, R"],
+    [{ letra: "X" }, "letra must be one of A, B, C, E, M, O"],
+    [{ puntoventa: -1 }, "puntoventa must be a non-negative integer"],
+    [{ numero: undefined }, "numero must be a positive integer"],
+    [{ fechaiva: undefined }, "fechaiva must be AAAA-MM-DD"],
+    [{ fecha: "2026-02-30" }, "fecha must be AAAA-MM-DD"],
+    [{ idcuenta: "x" }, "idcuenta must be a numeric id"],
+    [{ productos: [{ fc: 1, fu: 1 }] }, "productos[0].cuid must be a cuenta id"],
+    [{ imputaciones: [{ imputa: [{ i: "neto", v: 1 }] }] }, "imputaciones[0].cuid must be a cuenta id"],
+    [{ imputaciones: [{ cuid: 1 }] }, "imputaciones[0].imputa must be a non-empty array"],
+    [{ imputaciones: [{ cuid: 1, imputa: [1] }] }, "imputaciones[0].imputa[0] must be an object"],
+    [{ imputaciones: [{ cuid: 1, imputa: [{ v: 1 }] }] }, "imputaciones[0].imputa[0].i must be a concepto"],
+    [{ imputaciones: [{ cuid: 1, imputa: [{ i: "neto", a: 7, v: 1 }] }] }, "imputa[0].a must be one of"],
+    [{ imputaciones: [{ cuid: 1, imputa: [{ i: "neto", v: 1, cuid: "x" }] }] }, "imputa[0].cuid must be a cuenta id"],
+    [{ imputaciones: [{ cuid: 1, imputa: [{ i: "neto", v: 0 }] }] }, "imputa[0].v must be a non-zero amount"],
+    [{ imputaciones: [{ cuid: 1, imputa: [{ i: "neto", v: "1,5" }] }] }, "imputa[0].v must be a non-zero amount"],
+    [{ imputaciones: [{ cuid: 1, imputa: [{ i: "neto", v: 1.005 }] }] }, "imputa[0].v must have at most 2 decimals"],
+  ])("rejects %j", (patch, message) => {
+    expect(facturaProblems({ ...COMPRA, ...patch }, "compra").join("; ")).toContain(message);
+  });
+});
+
+describe("create", () => {
+  test("PUTs /compra with a uniqueid and reports the new id", async () => {
+    loggedIn();
+    const calls = mockApi({ "PUT /compra": { id: 998255193 } });
+    const { uniqueid: _, ...rest } = COMPRA;
+    const out = await run(["create", "--file", file(rest)]);
+    expect(out.compra).toBe("created 998255193");
+    expect(calls[0]!.body).toMatchObject({ ...rest, uniqueid: out.uniqueid });
+    expect(String(out.uniqueid)).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  test("--dry-run validates and sends nothing", async () => {
+    const calls = mockApi({});
+    expect(await run(["create", "--file", file(COMPRA), "--dry-run"])).toEqual({
+      request: "PUT /compra (dry run, nothing sent)",
+      body: COMPRA,
+    });
+    await expectAxiError(
+      run(["create", "--file", file({ ...COMPRA, fcncnd: "ND" })]),
+      "VALIDATION_ERROR",
+      "invalid compra: fcncnd",
+    );
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("update and delete", () => {
+  test("update PUTs the whole compra after checking it is one", async () => {
+    loggedIn();
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(4), "PUT /compra/5": { id: 5 } });
+    expect((await run(["update", "5", "--file", file(COMPRA)])).compra).toBe("updated 5");
+    expect(calls[1]).toMatchObject({ method: "PUT", body: COMPRA });
+  });
+
+  test("update --dry-run sends nothing", async () => {
+    const calls = mockApi({});
+    expect((await run(["update", "5", "--file", file(COMPRA), "--dry-run"])).request).toBe(
+      "PUT /compra/5 (dry run, nothing sent)",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  test("delete needs --yes, then DELETEs", async () => {
+    loggedIn();
+    await expectAxiError(run(["delete", "5"]), "VALIDATION_ERROR", "needs --yes");
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(4), "DELETE /compra/5": { id: 0 } });
+    expect(await run(["delete", "5", "--yes"])).toEqual({ compra: "deleted 5" });
+    expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
+  });
+
+  test.each([
+    ["update", "--file"],
+    ["delete", "--yes"],
+  ])("%s refuses ids of another kind", async (sub, flag) => {
+    loggedIn();
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(2) });
+    const args = flag === "--file" ? [flag, file(COMPRA)] : [flag];
+    await expectAxiError(run([sub, "5", ...args]), "VALIDATION_ERROR", "5 is not a compra (idtipo_operacion 2)");
+    expect(calls.map((c) => c.method)).toEqual(["GET"]);
+  });
+
+  test("a deleted compra: delete is a no-op, update refuses", async () => {
+    loggedIn();
+    mockApi({ "GET /asiento/detalle/5": asiento(4, "2026-12-11T04:51:57.540Z") });
+    expect(await run(["delete", "5", "--yes"])).toEqual({ compra: "5 already deleted (no-op)" });
+    await expectAxiError(run(["update", "5", "--file", file(COMPRA)]), "VALIDATION_ERROR", "compra 5 is deleted");
+  });
+
+  test.each([["update"], ["delete"], ["view"]])("%s needs a numeric id", async (sub) => {
+    await expectAxiError(run([sub, "x"]), "VALIDATION_ERROR", "numeric compras id");
+  });
 });
