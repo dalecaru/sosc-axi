@@ -29,7 +29,7 @@ export const tty = {
     rl.on("SIGINT", () => process.exit(130)); // raw mode swallows Ctrl+C otherwise
     if (hidden) output.write(question);
     try {
-      return (await rl.question(hidden ? "" : question)).trim();
+      return (await rl.question(question)).trim();
     } finally {
       rl.close();
       if (hidden) output.write("\n");

@@ -7,8 +7,30 @@ useSandbox();
 const loggedIn = (cuit?: string, jwtc?: string) =>
   seed({
     default: "ana@x.com",
-    accounts: { "ana@x.com": { jwt: "u", cuit, cuits: [{ id: "11", cuit: "20123456789", nombre: "Ana", jwtc }] } },
+    accounts: {
+      "ana@x.com": { jwt: "u", cuit, cuits: [{ id: "11", cuit: "20123456789", nombre: "Ana", jwtc }] },
+      "bob@x.com": { jwt: "b", cuit: "22", cuits: [{ id: "22", cuit: "30712345671", jwtc: "jwtc-22" }] },
+    },
   });
+
+test("--usuario checks another account, CUIT without a name", async () => {
+  loggedIn();
+  const calls = mockApi({ "GET /cuit/listado": { items: [] }, "GET /cuit/parametros": {} });
+  expect(await status.run(["--usuario", "bob@x.com"], undefined)).toEqual({
+    usuario: "bob@x.com",
+    session: "connected",
+    cuit: "30712345671 connected",
+  });
+  expect(calls.map((c) => c.auth)).toEqual(["Bearer b", "Bearer jwtc-22"]);
+});
+
+test("rejects unknown flags", async () => {
+  await expectAxiError(status.run(["--x"], undefined), "VALIDATION_ERROR", "unknown flag --x for `status`");
+});
+
+test("wraps the cuit module", () => {
+  expect(status.module).toBe("cuit");
+});
 
 test("checks the user token and the active CUIT token", async () => {
   loggedIn("11", "jwtc-11");
@@ -38,7 +60,12 @@ test("fetches missing CUIT credentials first", async () => {
 test("no active CUIT points at cuits use", async () => {
   loggedIn();
   mockApi({ "GET /cuit/listado": { items: [] } });
-  expect(await status.run([], undefined)).toMatchObject({ cuit: "none selected" });
+  expect(await status.run([], undefined)).toEqual({
+    usuario: "ana@x.com",
+    session: "connected",
+    cuit: "none selected",
+    help: ["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"],
+  });
 });
 
 test("not logged in is AUTH_REQUIRED asking the user to log in", async () => {

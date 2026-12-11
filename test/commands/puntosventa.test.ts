@@ -34,9 +34,21 @@ test("empty listing, bare array response", async () => {
   loggedIn();
   mockApi({ "GET /puntoventa/listado": [] });
   expect(await puntosventa.run([], undefined)).toEqual({ puntosventa: "0 puntos de venta" });
+  mockApi({ "GET /puntoventa/listado": {} });
+  expect(await puntosventa.run(["--usuario", "ana@x.com"], undefined)).toEqual({ puntosventa: "0 puntos de venta" });
+  mockApi({ "GET /puntoventa/listado": new Response("null") });
+  expect(await puntosventa.run([], undefined)).toEqual({ puntosventa: "0 puntos de venta" });
 });
 
 test("takes no paging flags", async () => {
   loggedIn();
-  await expectAxiError(puntosventa.run(["--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
+  await expectAxiError(
+    puntosventa.run(["--pagina", "2"], undefined),
+    "VALIDATION_ERROR",
+    "unknown flag --pagina for `puntosventa`",
+  );
+});
+
+test("wraps the puntoventa module", () => {
+  expect(puntosventa.module).toBe("puntoventa");
 });

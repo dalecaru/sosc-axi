@@ -211,6 +211,6 @@ export function cobropago(command: Kind) {
 
   const subcommands = new Map(Object.entries({ view, create, update, delete: remove }));
   return (args: string[]) =>
-    subcommands.get(args[0] ?? "")?.(args.slice(1)) ??
+    subcommands.get(args[0]!)?.(args.slice(1)) ??
     listado({ command, party, args, range: false, cae: false, path: (periodo) => `${base}/${periodo}` });
 }

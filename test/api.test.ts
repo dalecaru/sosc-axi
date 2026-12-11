@@ -32,16 +32,23 @@ describe("request", () => {
       "GET /cc": { items: [1] },
       "GET /cc-error": { error: "Error: Invalid date" },
       "GET /cc-empty": new Response(null, { status: 204 }),
+      "GET /cc-down": new Response("", { status: 503 }),
     });
     expect(await api("/cc", { token: "t", body: { CP: "C" } })).toEqual({ items: [1] });
     expect(calls[0]).toEqual({ method: "GET", path: "/cc", auth: "Bearer t", body: { CP: "C" } });
     await expectAxiError(api("/cc-error", { body: {} }), "API_ERROR", "SOS Contador: Invalid date");
     expect(await api("/cc-empty", { body: {} })).toBeNull();
+    await expectAxiError(api("/cc-down", { body: {} }), "API_ERROR", "SOS Contador: HTTP 503");
   });
 
   test("GET with a body reports an unreachable API as NETWORK_ERROR", async () => {
     process.env.SOSC_API_URL = "http://127.0.0.1:9";
     await expectAxiError(api("/cc", { body: {} }), "NETWORK_ERROR", "Could not reach the SOS Contador API");
+  });
+
+  test("GET with a body goes over https for an https base URL", async () => {
+    process.env.SOSC_API_URL = "https://127.0.0.1:9";
+    await expectAxiError(api("/cc", { body: {} }), "NETWORK_ERROR", "ECONNREFUSED");
   });
 
   test("keeps non-JSON bodies as text and empty bodies as null", async () => {
@@ -62,7 +69,8 @@ describe("request", () => {
 describe("errors", () => {
   test("network failure is NETWORK_ERROR", async () => {
     spyOn(globalThis, "fetch").mockRejectedValue(new Error("ECONNREFUSED"));
-    await expectAxiError(api("/x"), "NETWORK_ERROR", "Could not reach the SOS Contador API (ECONNREFUSED)");
+    const e = await expectAxiError(api("/x"), "NETWORK_ERROR", "Could not reach the SOS Contador API (ECONNREFUSED)");
+    expect(e.suggestions).toEqual(["Check the network connection and retry"]);
   });
 
   test("a body cut off mid-read is NETWORK_ERROR", async () => {
@@ -81,6 +89,29 @@ describe("errors", () => {
     expect(e.suggestions).toEqual([
       "Ask the user to run `sosc-axi login --usuario ana@x.com` in their own terminal (it prompts for the password)",
     ]);
+  });
+
+  test("HTTP 401 without a message falls back to the status", async () => {
+    mockApi({ "GET /x": new Response("", { status: 401 }) });
+    await expectAxiError(api("/x"), "AUTH_REQUIRED", /^Not authorized: HTTP 401$/);
+  });
+
+  test.each([
+    ["Error:  CUIT inexistente", "CUIT inexistente"],
+    ["parse error: bad date", "parse error: bad date"],
+  ])("strips only a leading 'Error:' from %p", async (error, message) => {
+    mockApi({ "GET /x": { error } });
+    const e = await expectAxiError(api("/x"), "API_ERROR");
+    expect(e.message).toBe(`SOS Contador: ${message}`);
+  });
+
+  test("non-string messages fall back to the status, text bodies are trimmed", async () => {
+    mockApi({
+      "GET /obj": Response.json({ mensaje: 1 }, { status: 500 }),
+      "GET /txt": new Response("  boom \n", { status: 500 }),
+    });
+    await expectAxiError(api("/obj"), "API_ERROR", /^SOS Contador: HTTP 500$/);
+    await expectAxiError(api("/txt"), "API_ERROR", /^SOS Contador: boom$/);
   });
 
   test("HTTP 200 with an error field is API_ERROR without the 'Error:' prefix", async () => {
@@ -117,6 +148,13 @@ test("SOSC_DEBUG logs to stderr with tokens redacted", async () => {
   expect(out).toContain('"jwt":"<redacted>"');
   expect(out).toContain('"jwtc":"<redacted>"');
   expect(out).not.toContain("secret");
+});
+
+test("without SOSC_DEBUG nothing is logged", async () => {
+  const stderr = spyOn(process.stderr, "write").mockReturnValue(true);
+  mockApi({ "GET /x": {} });
+  await api("/x");
+  expect(stderr).not.toHaveBeenCalled();
 });
 
 test("SOSC_DEBUG logs binary bodies by size only", async () => {

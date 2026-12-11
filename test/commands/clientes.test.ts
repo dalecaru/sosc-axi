@@ -194,7 +194,7 @@ test("a page past the end of a collected listing says so", async () => {
 
 test("an empty later page says so", async () => {
   loggedIn();
-  mockApi({ "GET /cliente/listado?pagina=4&registros=50&cliente=true&proveedor=true": {} });
+  mockApi({ "GET /cliente/listado?pagina=4&registros=50&cliente=true&proveedor=true": new Response("") });
   expect(await clientes.run(["--pagina", "4"], undefined)).toEqual({ clientes: "0 clientes on page 4" });
 });
 
@@ -217,5 +217,61 @@ test("rejects a bad --tipo or --pagina before calling the API", async () => {
   const calls = mockApi({});
   await expectAxiError(clientes.run(["--tipo", "ambos"], undefined), "VALIDATION_ERROR", "--tipo must be one of");
   await expectAxiError(clientes.run(["--pagina", "0"], undefined), "VALIDATION_ERROR", "--pagina must be");
+  await expectAxiError(clientes.run(["--registros", "0"], undefined), "VALIDATION_ERROR", "--registros must be");
+  await expectAxiError(clientes.run(["--x"], undefined), "VALIDATION_ERROR", "unknown flag --x for `clientes`");
   expect(calls).toEqual([]);
+});
+
+const paths = (calls: { path: string }[]) => calls.map((c) => Number(c.path.match(/pagina=(\d+)/)![1]));
+
+test("--registros 16 is served by the API as is", async () => {
+  loggedIn();
+  const calls = mockApi({
+    "GET /cliente/listado?pagina=1&registros=16&cliente=true": { paginas: 1, items: [{ id: 1 }] },
+  });
+  expect(idsOf(await clientes.run(["--tipo", "cliente", "--registros", "16"], undefined))).toEqual([1]);
+  expect(calls).toHaveLength(1);
+});
+
+test("over 50 rows stops collecting once it has the page, then jumps to the last page for the count", async () => {
+  loggedIn();
+  const calls = mockApi(pages(200));
+  const out = (await clientes.run(["--tipo", "cliente", "--registros", "100"], undefined)) as Record<string, unknown>;
+  expect(idsOf(out)).toEqual(range(0, 100));
+  expect(out.count).toBe("100 clientes, page 1 of 2");
+  expect(paths(calls)).toEqual([1, 2, 4]);
+});
+
+test("a full last page ends the collection", async () => {
+  loggedIn();
+  const calls = mockApi(pages(50));
+  const out = (await clientes.run(["--tipo", "cliente", "--registros", "100"], undefined)) as Record<string, unknown>;
+  expect(out.count).toBe("50 clientes, page 1 of 1");
+  expect(paths(calls)).toEqual([1]);
+});
+
+test("a short page ends the collection whatever paginas claims", async () => {
+  loggedIn();
+  const calls = mockApi({
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": {
+      paginas: 3,
+      items: range(0, 30).map((id) => ({ id })),
+    },
+  });
+  const out = (await clientes.run(["--tipo", "cliente", "--registros", "100"], undefined)) as Record<string, unknown>;
+  expect(out.count).toBe("30 clientes, page 1 of 1");
+  expect(paths(calls)).toEqual([1]);
+});
+
+test("a side list with an empty body or no items array ends there", async () => {
+  loggedIn();
+  mockApi({
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
+      paginas: 1,
+      items: [{ id: 5, cuit: "1", clipro: "Ana" }],
+    },
+    "GET /cliente/listado?pagina=1&registros=500&cliente=true": new Response(""),
+    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 2, items: {} },
+  });
+  await expectAxiError(clientes.run([], undefined), "API_ERROR", "Row 5 is in neither");
 });

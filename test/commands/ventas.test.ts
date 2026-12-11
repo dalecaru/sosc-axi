@@ -34,6 +34,20 @@ test("--modo and --cae go in the path", async () => {
   expect(calls).toHaveLength(1);
 });
 
+test("accepts every --modo and --cae", async () => {
+  loggedIn();
+  const calls = mockApi({
+    "GET /venta/listado/borradores/mes/concae?pagina=1&registros=50": { items: [] },
+    "GET /venta/listado/facturas/mes/todas?pagina=1&registros=50": { items: [] },
+  });
+  await ventas.run(["--modo", "borradores", "--cae", "concae"], undefined);
+  await ventas.run(["--modo", "facturas", "--cae", "todas"], undefined);
+  expect(calls.map((c) => c.path)).toEqual([
+    "/venta/listado/borradores/mes/concae?pagina=1&registros=50",
+    "/venta/listado/facturas/mes/todas?pagina=1&registros=50",
+  ]);
+});
+
 test("filters search /venta/consulta and reject --cae", async () => {
   loggedIn();
   const calls = mockApi({ "POST /venta/consulta?pagina=1&registros=50": { items: [] } });
@@ -59,7 +73,21 @@ test("view <id> shows one venta", async () => {
   mockApi({ "GET /venta/detalle/933742304": { cabecera: { clipro: "X" } } });
   const out = (await ventas.run(["view", "933742304"], undefined)) as Record<string, unknown>;
   expect(out.cliente).toBe("X");
+  await expectAxiError(ventas.run(["view", "x"], undefined), "VALIDATION_ERROR", "numeric ventas id is required");
 });
+
+test("wraps the venta module", () => {
+  expect(ventas.module).toBe("venta");
+});
+
+test.each(["create", "update", "delete", "archive", "cae", "pdf", "email"])(
+  "%s names itself in flag errors",
+  async (sub) => {
+    mockApi({});
+    const args = sub === "create" ? [sub] : [sub, "5"];
+    await expectAxiError(ventas.run([...args, "--x"], undefined), "VALIDATION_ERROR", `--x for \`ventas ${sub}\``);
+  },
+);
 
 describe("create", () => {
   const VENTA = {
@@ -83,11 +111,16 @@ describe("create", () => {
     const calls = mockApi({ "PUT /venta": { id: 933742304 } });
     const out = await create(["--file", file(VENTA)]);
     const body = calls[0]!.body as Record<string, unknown>;
+    expect(calls[0]!.path).toBe("/venta");
     expect(calls[0]!.auth).toBe("Bearer jwtc-11");
     expect(body).toMatchObject({ ...VENTA, obtienecae: false });
     expect(body.uniqueid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(out).toMatchObject({ venta: "created 933742304 without CAE", id: "933742304", uniqueid: body.uniqueid });
-    expect(out.help).toContain("Run `sosc-axi ventas pdf 933742304` to download the PDF");
+    expect(out.help).toEqual([
+      "Run `sosc-axi ventas cae 933742304` to check the CAE",
+      "Run `sosc-axi ventas pdf 933742304` to download the PDF",
+      "Run `sosc-axi ventas email 933742304` to email it to the cliente",
+    ]);
     await create(["--file", file(VENTA)]);
     expect((calls[1]!.body as Record<string, unknown>).uniqueid).not.toBe(body.uniqueid);
   });
@@ -104,7 +137,7 @@ describe("create", () => {
     const e = await expectAxiError(
       create(["--file", file({ ...VENTA, uniqueid: "u-3" })]),
       "API_ERROR",
-      "may or may not have been created",
+      "answered without a venta id: the venta may or may not have been created",
     );
     expect(e.suggestions).toContain("Run `sosc-axi ventas --periodo hoy` to check");
     expect(e.suggestions.join()).toContain('"uniqueid": "u-3"');
@@ -116,6 +149,8 @@ describe("create", () => {
     const out = await create(["--file", file(VENTA)]);
     expect(out).toMatchObject({ venta: "created 77 without CAE", id: "77" });
     expect(out.cae).toBeUndefined();
+    mockApi({ "PUT /venta": { idcomprobante: 78 } });
+    expect((await create(["--file", file(VENTA)])).id).toBe("78");
   });
 
   test("--cae asks AFIP for a CAE and keeps a given uniqueid", async () => {
@@ -147,12 +182,13 @@ describe("create", () => {
 
   test("--file is required and must hold a JSON object", async () => {
     mockApi({});
-    await expectAxiError(create([]), "VALIDATION_ERROR", "--file is required");
+    const e = await expectAxiError(create([]), "VALIDATION_ERROR", "--file is required");
+    expect(e.suggestions).toEqual(["sosc-axi ventas create --file venta.json --dry-run"]);
     await expectAxiError(create(["--file", "/nonexistent/venta.json"]), "VALIDATION_ERROR", "cannot read");
     const bad = join(mkdtempSync(join(tmpdir(), "venta-")), "bad.json");
     writeFileSync(bad, "{nope");
     await expectAxiError(create(["--file", bad]), "VALIDATION_ERROR", "not valid JSON");
-    await expectAxiError(create(["--file", file([VENTA])]), "VALIDATION_ERROR", "a JSON object");
+    await expectAxiError(create(["--file", file([VENTA])]), "VALIDATION_ERROR", "a JSON object (one venta)");
   });
 
   test.each([
@@ -164,6 +200,8 @@ describe("create", () => {
     [{ cuitclipro: ["50000000016"] }, "is not a valid CUIT"],
     [{ cuitclipro: undefined, idclipro: {} }, "idclipro must be a numeric id"],
     [{ idclipro: "abc" }, "idclipro must be a numeric id"],
+    [{ idclipro: "7a" }, "idclipro must be a numeric id"],
+    [{ idclipro: "a7" }, "idclipro must be a numeric id"],
     [{ fecha: "22/10/2026" }, "fecha must be AAAA-MM-DD"],
     [{ descuento: -1 }, "descuento must be a number >= 0"],
     [{ productos: [] }, "at least one producto or imputacion is required"],
@@ -173,7 +211,7 @@ describe("create", () => {
     [{ productos: undefined, imputaciones: [{ i: "neto", v: "1550" }] }, "imputaciones[0].v must be a positive number"],
     [{ productos: { fc: -1, fu: -1 }, imputaciones: [{ v: 100 }] }, "productos must be an array"],
     [{ productos: [null] }, "productos[0] must be an object"],
-    [{ imputaciones: "neto" }, "imputaciones must be an array"],
+    [{ imputaciones: "neto" }, /: imputaciones must be an array$/],
     [{ productos: undefined, imputaciones: [null] }, "imputaciones[0] must be an object"],
     [{ productos: null, imputaciones: [{ v: 100 }] }, "productos must be an array"],
     [{ imputaciones: null }, "imputaciones must be an array"],
@@ -182,7 +220,7 @@ describe("create", () => {
     [{ uniqueid: " u-1 " }, "uniqueid must be a non-empty string without surrounding spaces"],
     [{ cuitclipro: " 50000000016 " }, "is not a valid CUIT"],
     [{ idclipro: " 77 " }, "idclipro must be a numeric id"],
-  ])("rejects %j before calling the API", async (patch, message) => {
+  ])("rejects %j before calling the API", async (patch, message: string | RegExp) => {
     const calls = mockApi({});
     await expectAxiError(create(["--file", file({ ...VENTA, ...patch }), "--dry-run"]), "VALIDATION_ERROR", message);
     expect(calls).toEqual([]);
@@ -231,10 +269,15 @@ describe("create", () => {
     const { cuitclipro, productos, ...rest } = VENTA;
     const out = await create([
       "--file",
-      file({ ...rest, idclipro: 1, imputaciones: [{ i: "neto", a: 0, v: 1550 }] }),
+      file({ ...rest, idclipro: 77, imputaciones: [{ i: "neto", a: 0, v: 1550 }] }),
       "--dry-run",
     ]);
-    expect(out.body).toMatchObject({ idclipro: 1 });
+    expect(out.body).toMatchObject({ idclipro: 77 });
+  });
+
+  test.each([[{ descuento: 0 }], [{ descuento: null }], [{ fecha: null }]])("accepts %j", async (patch) => {
+    const out = await create(["--file", file({ ...VENTA, ...patch }), "--dry-run"]);
+    expect(out.body).toMatchObject(patch);
   });
 });
 
@@ -252,6 +295,16 @@ describe("cae", () => {
       estado: "A",
     });
     expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+  });
+
+  test("matches estado and status whole, and shows object values as JSON", async () => {
+    loggedIn();
+    mockApi({ "GET /cae/status/5": { estadodetalle: "Z", xstatus: "Y", status: { codigo: 1 } } });
+    expect(await ventas.run(["cae", "5", "--usuario", "ana@x.com"], undefined)).toEqual({
+      id: "5",
+      status: "not authorized by AFIP",
+      estado: '{"codigo":1}',
+    });
   });
 
   test("without CAE shows the AFIP observations", async () => {
@@ -306,9 +359,15 @@ describe("pdf", () => {
 
   test("a non-PDF response is an API_ERROR and writes nothing", async () => {
     loggedIn();
-    mockApi({ "GET /venta/pdf/5": { ok: true } });
+    mockApi({ "GET /venta/pdf/5": { ok: true }, "GET /venta/pdf/6": new Response("<html>") });
     const path = join(mkdtempSync(join(tmpdir(), "pdf-")), "f.pdf");
-    await expectAxiError(ventas.run(["pdf", "5", "--output", path], undefined), "API_ERROR", "no PDF for venta 5");
+    const e = await expectAxiError(
+      ventas.run(["pdf", "5", "--output", path], undefined),
+      "API_ERROR",
+      "no PDF for venta 5",
+    );
+    expect(e.suggestions).toEqual(["Run `sosc-axi ventas view 5` to check the venta exists"]);
+    await expectAxiError(ventas.run(["pdf", "6", "--output", path], undefined), "API_ERROR", "no PDF for venta 6");
     expect(existsSync(path)).toBe(false);
   });
 
@@ -334,17 +393,18 @@ describe("email", () => {
     expect(await ventas.run(["email", "5", "6"], undefined)).toEqual({
       email: "sent ventas 5, 6 to the email on file of cliente 77",
     });
+    expect(calls[0]!.auth).toBe("Bearer jwtc-11");
     expect(calls[2]).toMatchObject({ auth: "Bearer jwtc-11", body: { comprobantes: [5, 6], idcliente: 77 } });
   });
 
   test("--email and --cliente skip the lookup", async () => {
     loggedIn();
     const calls = mockApi({ "POST /email/enviar": { ok: true } });
-    expect(await ventas.run(["email", "5", "--cliente", "77", "--email", "a@b.com"], undefined)).toEqual({
-      email: "sent venta 5 to a@b.com",
+    expect(await ventas.run(["email", "5", "--cliente", "77", "--email", "ana@example.com"], undefined)).toEqual({
+      email: "sent venta 5 to ana@example.com",
     });
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.body).toEqual({ comprobantes: [5], idcliente: 77, email: "a@b.com" });
+    expect(calls[0]!.body).toEqual({ comprobantes: [5], idcliente: 77, email: "ana@example.com" });
   });
 
   test("refuses ventas of different clientes or without one", async () => {
@@ -354,7 +414,14 @@ describe("email", () => {
       "GET /venta/detalle/6": { cabecera: { idclipro: 78 } },
       "GET /venta/detalle/7": { cabecera: {} },
       "GET /venta/detalle/8": { cabecera: { idclipro: { id: 77 } } },
+      "GET /venta/detalle/9": {},
+      "GET /venta/detalle/10": new Response("null"),
+      "GET /venta/detalle/11": { cabecera: { idclipro: "7a" } },
+      "GET /venta/detalle/12": { cabecera: { idclipro: "a7" } },
     });
+    for (const id of ["9", "10", "11", "12"]) {
+      await expectAxiError(ventas.run(["email", id], undefined), "VALIDATION_ERROR", `no cliente for venta ${id}`);
+    }
     await expectAxiError(ventas.run(["email", "5", "6"], undefined), "VALIDATION_ERROR", "different clientes");
     const e = await expectAxiError(ventas.run(["email", "7"], undefined), "VALIDATION_ERROR", "no cliente");
     expect(e.suggestions.join()).toContain("--cliente");
@@ -366,7 +433,16 @@ describe("email", () => {
     await expectAxiError(ventas.run(["email"], undefined), "VALIDATION_ERROR", "numeric ventas id is required");
     await expectAxiError(ventas.run(["email", "5", "x"], undefined), "VALIDATION_ERROR", "numeric ventas id");
     await expectAxiError(ventas.run(["email", "5", "--cliente", "x"], undefined), "VALIDATION_ERROR", "--cliente");
-    await expectAxiError(ventas.run(["email", "5", "--email", "nope"], undefined), "VALIDATION_ERROR", "--email");
+    for (const cliente of ["7x", "x7"]) {
+      await expectAxiError(
+        ventas.run(["email", "5", "--cliente", cliente], undefined),
+        "VALIDATION_ERROR",
+        "--cliente",
+      );
+    }
+    for (const email of ["nope", " a@b.co", "a@b.co d"]) {
+      await expectAxiError(ventas.run(["email", "5", "--email", email], undefined), "VALIDATION_ERROR", "--email");
+    }
   });
 });
 
@@ -384,12 +460,19 @@ describe("update, delete, archive", () => {
     const calls = mockApi({ "PUT /venta/5": { ok: true } });
     const out = await run(["update", "5", "--file", file(VENTA)]);
     expect(calls[0]).toMatchObject({ method: "PUT", auth: "Bearer jwtc-11", body: VENTA });
-    expect(out.venta).toBe("updated 5");
+    expect(out).toEqual({ venta: "updated 5", help: ["Run `sosc-axi ventas view 5` to check it"] });
   });
 
   test("update validates, and --dry-run sends nothing", async () => {
     const calls = mockApi({});
-    await expectAxiError(run(["update", "5", "--file", file({ ...VENTA, letra: "Z" })]), "VALIDATION_ERROR", "letra");
+    await expectAxiError(
+      run(["update", "5", "--file", file({ ...VENTA, letra: "Z", puntoventa: 0 })]),
+      "VALIDATION_ERROR",
+      "invalid venta: letra must be one of A, B, C, E, M; puntoventa must be a positive integer",
+    );
+    const e = await expectAxiError(run(["update", "5"]), "VALIDATION_ERROR", "--file is required");
+    expect(e.suggestions).toEqual(["sosc-axi ventas update 5 --file venta.json --dry-run"]);
+    await expectAxiError(run(["update", "5", "--file", file([])]), "VALIDATION_ERROR", "(one venta)");
     const out = await run(["update", "5", "--file", file(VENTA), "--dry-run"]);
     expect(out.request).toBe("PUT /venta/5 (dry run, nothing sent)");
     expect(calls).toEqual([]);
@@ -398,7 +481,10 @@ describe("update, delete, archive", () => {
   test("delete needs --yes", async () => {
     const calls = mockApi({});
     const e = await expectAxiError(run(["delete", "5"]), "VALIDATION_ERROR", "needs --yes");
-    expect(e.suggestions).toContain("sosc-axi ventas delete 5 --yes");
+    expect(e.suggestions).toEqual([
+      "Run `sosc-axi ventas view 5` to check it is the right one",
+      "sosc-axi ventas delete 5 --yes",
+    ]);
     expect(calls).toEqual([]);
   });
 
@@ -414,13 +500,15 @@ describe("update, delete, archive", () => {
   test("archive PUTs /venta/archivar", async () => {
     loggedIn();
     const calls = mockApi({ "PUT /venta/archivar/5": { ok: true } });
-    expect((await run(["archive", "5"])).venta).toBe("archived 5");
+    expect((await run(["archive", "5", "--usuario", "ana@x.com"])).venta).toBe("archived 5");
     expect(calls[0]!.method).toBe("PUT");
   });
 
-  test.each(["update", "delete", "archive"])("%s needs a numeric id", async (sub) => {
+  test.each(["update", "delete", "archive", "cae", "pdf", "email"])("%s needs a numeric id", async (sub) => {
     mockApi({});
-    const e = await expectAxiError(run([sub, "x"]), "VALIDATION_ERROR", "numeric ventas id");
-    expect(e.suggestions).toContain(`sosc-axi ventas ${sub} <id>`);
+    for (const args of [[sub, "x"], [sub]]) {
+      const e = await expectAxiError(run(args), "VALIDATION_ERROR", "numeric ventas id");
+      expect(e.suggestions).toEqual([`sosc-axi ventas ${sub} <id>`, "Run `sosc-axi ventas` to list ids"]);
+    }
   });
 });

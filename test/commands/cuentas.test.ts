@@ -86,3 +86,19 @@ test("takes one <busca> at most", async () => {
   loggedIn();
   await expectAxiError(cuentas.run(["Caja", "Banco"], undefined), "VALIDATION_ERROR");
 });
+
+test("names itself on bad flags, takes --usuario, and a null listing is empty", async () => {
+  loggedIn();
+  await expectAxiError(cuentas.run(["--x"], undefined), "VALIDATION_ERROR", "for `cuentas`");
+  mockApi({ "GET /cuentacontable/listado": null });
+  expect(await cuentas.run(["--usuario", "ana@x.com"], undefined)).toEqual({ cuentas: "0 cuentas" });
+});
+
+test("only strips a leading code from names", async () => {
+  loggedIn();
+  mockApi({
+    "GET /cuentacontable/listado": { items: [{ id: 1, arbol: "01.01", cuenta: "Caja 2", rubro: "Fondos 1" }] },
+  });
+  const out = (await cuentas.run([], undefined)) as { cuentas: Record<string, unknown>[] };
+  expect(out.cuentas[0]).toMatchObject({ cuenta: "Caja 2", rubro: "Fondos 1" });
+});

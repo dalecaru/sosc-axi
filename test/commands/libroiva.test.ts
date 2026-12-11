@@ -28,7 +28,7 @@ const ROW = {
 const TOTAL = {
   gravado: 3039119.47,
   no_gravado: 450000,
-  exento: 0,
+  exento: 50000,
   iva_total: 488269.93,
   percepciones: 160035.21,
   total: 4137424.5865,
@@ -53,7 +53,7 @@ test("compras lists one month of the libro with its totals", async () => {
         total: 7964.73,
       },
     ],
-    totales: { gravado: 3039119.47, no_gravado: 450000, iva: 488269.93, percepciones: 160035.21, total: 4137424.59 },
+    totales: { gravado: 3039119.47, no_gravado: 500000, iva: 488269.93, percepciones: 160035.21, total: 4137424.59 },
   });
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
 });
@@ -64,7 +64,6 @@ test("ventas names the cliente and folds exento into no_gravado; defaults to the
   mockApi({
     [`GET /libroivaventa/listado/${year}?anio=${year}&mes=00`]: {
       libro: [{ ...ROW, clipro: "Consumidor Final", no_gravado: 1, exento: 2 }],
-      total: [],
     },
   });
   const out = (await libroiva.run(["ventas"], undefined)) as {
@@ -81,6 +80,10 @@ test("empty libro", async () => {
   loggedIn();
   mockApi({ "GET /libroivaventa/listado/2025?anio=2025&mes=00": { libro: [], total: [{}] } });
   expect(await libroiva.run(["ventas", "--ejercicio", "2025"], undefined)).toEqual({ libroiva: "0 ventas in 2025" });
+  mockApi({ "GET /libroivaventa/listado/2025?anio=2025&mes=00": { libro: {} } });
+  expect(await libroiva.run(["ventas", "--ejercicio", "2025"], undefined)).toEqual({ libroiva: "0 ventas in 2025" });
+  mockApi({ "GET /libroivaventa/listado/2025?anio=2025&mes=00": new Response("null") });
+  expect(await libroiva.run(["ventas", "--ejercicio", "2025"], undefined)).toEqual({ libroiva: "0 ventas in 2025" });
 });
 
 test.each([
@@ -88,10 +91,19 @@ test.each([
   [["iva"], "ventas or compras is required"],
   [["ventas", "--mes", "9"], "--mes must be MM"],
   [["compras", "--ejercicio", "x"], "--ejercicio must be AAAA"],
-  [["compras", "--desde", "2026-01-01"], "unknown flag --desde"],
+  [["compras", "--desde", "2026-01-01"], "unknown flag --desde for `libroiva`"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();
   const calls = mockApi({});
   await expectAxiError(libroiva.run(args, undefined), "VALIDATION_ERROR", message);
   expect(calls).toEqual([]);
+});
+
+test("without a libro hints both", async () => {
+  const e = await expectAxiError(libroiva.run([], undefined), "VALIDATION_ERROR");
+  expect(e.suggestions).toEqual(["sosc-axi libroiva ventas", "sosc-axi libroiva compras"]);
+});
+
+test("wraps the libroiva module", () => {
+  expect(libroiva.module).toBe("libroiva");
 });

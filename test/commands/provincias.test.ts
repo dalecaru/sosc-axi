@@ -45,7 +45,18 @@ test("empty listing", async () => {
   expect(await provincias.run([], undefined)).toEqual({ provincias: "0 provincias" });
 });
 
-test("takes no extra flags", async () => {
+test("an empty response body is an empty listing", async () => {
   loggedIn();
-  await expectAxiError(provincias.run(["--pagina", "2"], undefined), "VALIDATION_ERROR", "unknown flag --pagina");
+  mockApi({ "GET /provincia/listado": new Response("") });
+  expect(await provincias.run([], undefined)).toEqual({ provincias: "0 provincias" });
+});
+
+test("an unknown flag lists the valid ones", async () => {
+  loggedIn();
+  const error = await expectAxiError(
+    provincias.run(["--pagina", "2"], undefined),
+    "VALIDATION_ERROR",
+    "unknown flag --pagina for `provincias`",
+  );
+  expect(error.suggestions).toEqual(["valid flags for `provincias`: --usuario (--help always allowed)"]);
 });

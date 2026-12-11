@@ -44,3 +44,19 @@ test("takes one busca", async () => {
   loggedIn();
   await expectAxiError(actividades.run(["a", "b"], undefined), "VALIDATION_ERROR", "unexpected argument b");
 });
+
+test("an empty response body is an empty listing", async () => {
+  loggedIn();
+  mockApi({ "GET /actividad/listado/": new Response("") });
+  expect(await actividades.run([], undefined)).toEqual({ actividades: "0 actividades" });
+});
+
+test("an unknown flag lists the valid ones", async () => {
+  loggedIn();
+  const error = await expectAxiError(
+    actividades.run(["--pagina", "2"], undefined),
+    "VALIDATION_ERROR",
+    "unknown flag --pagina for `actividades`",
+  );
+  expect(error.suggestions).toEqual(["valid flags for `actividades`: --usuario (--help always allowed)"]);
+});

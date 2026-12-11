@@ -35,7 +35,7 @@ export function jwtExpiry(token: string): number | undefined {
     const payload = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8"));
     return typeof payload.exp === "number" ? payload.exp : undefined;
   } catch {
-    return undefined;
+    // not a decodable JWT: no expiry
   }
 }
 

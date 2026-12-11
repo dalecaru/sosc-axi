@@ -23,15 +23,15 @@ export function resolveAccount(store: Store, usuario?: string): [string, Account
 export function findCuits(payload: unknown): Cuit[] {
   const found = new Map<string, Cuit>();
   const walk = (v: unknown) => {
-    if (Array.isArray(v)) return v.forEach(walk);
     if (!v || typeof v !== "object") return;
     const o = v as Record<string, unknown>;
     const id = o.idcuit ?? o.id_cuit ?? o.id;
-    if (o.cuit != null && id != null && String(o.cuit).replace(/\D/g, "").length >= 8) {
+    const cuit = String(o.cuit).replace(/\D/g, "");
+    if (id != null && cuit.length >= 8) {
       const nombre = o.razonsocial ?? o.razon_social ?? o.nombre;
       found.set(String(id), {
         id: String(id),
-        cuit: String(o.cuit).replace(/\D/g, ""),
+        cuit,
         nombre: nombre ? String(nombre).trim() : undefined,
       });
     }
@@ -42,9 +42,8 @@ export function findCuits(payload: unknown): Cuit[] {
 }
 
 export function token(payload: unknown, keys: string[]): string | undefined {
-  if (typeof payload !== "object" || !payload) return undefined;
   for (const k of keys) {
-    const v = (payload as Record<string, unknown>)[k];
+    const v = (payload as Record<string, unknown> | null)?.[k];
     if (typeof v === "string" && v) return v.replace(/^bearer\s+/i, "");
   }
 }

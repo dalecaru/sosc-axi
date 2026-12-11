@@ -46,10 +46,10 @@ async function run(args: string[]) {
   const items = res?.items ?? [];
   if (!items.length) return { tipos: "0 tipos" };
   // The name sits in a field named after the modulo, with its own casing (condicionIVA, listaPrecio).
-  const key = (t: Tipo) => Object.keys(t).find((k) => k.toLowerCase() === modulo.toLowerCase());
+  const nombre = (t: Tipo) => Object.entries(t).find(([k]) => k.toLowerCase() === modulo)?.[1];
   return {
     count: `${items.length} tipos`,
-    tipos: items.map((t) => ({ id: str(t.id), nombre: str(t[key(t) ?? ""]) })),
+    tipos: items.map((t) => ({ id: str(t.id), nombre: str(nombre(t)) })),
   };
 }
 

@@ -154,7 +154,7 @@ describe("validation", () => {
     [{ imputaciones: [] }, "imputaciones must be a non-empty array"],
     [{ imputaciones: "x" }, "imputaciones must be a non-empty array"],
     [{ imputaciones: [1] }, "imputaciones[0] must be an object"],
-    [{ imputaciones: [{ fv: 1 }] }, "imputaciones[0].cuid must be a cuenta id"],
+    [{ imputaciones: [{ fv: 1 }] }, "imputaciones[0].cuid must be a cuenta id (sosc-axi cuentas)"],
     [{ imputaciones: [{ fv: 0, cuid: 1 }] }, "imputaciones[0].fv must be a positive amount"],
     [{ imputaciones: [{ fv: "-1", cuid: 1 }] }, "imputaciones[0].fv must be a positive amount"],
     [{ imputaciones: [{ fv: 1.005, cuid: 1 }] }, "imputaciones[0].fv must have at most 2 decimals"],
@@ -260,5 +260,106 @@ describe("update and delete", () => {
   ] as [string, string[]][])("%s needs a numeric id", async (sub, flags) => {
     const e = await expectAxiError(run([sub, "x", ...flags]), "VALIDATION_ERROR", "numeric cobros id");
     expect(e.suggestions).toContain(`sosc-axi cobros ${sub} <id>`);
+  });
+});
+
+describe("contract details", () => {
+  const fails = (message: string) => async (args: string[]) => expectAxiError(run(args), "VALIDATION_ERROR", message);
+
+  test.each([
+    ["view", ["5", "--body", "--x"], "unknown flag --x for `cobros view`"],
+    ["create", ["--x"], "unknown flag --x for `cobros create`"],
+    ["update", ["5", "--x"], "unknown flag --x for `cobros update`"],
+    ["delete", ["5", "--x"], "unknown flag --x for `cobros delete`"],
+  ])("%s names itself on bad flags", async (sub, args, message) => {
+    await fails(message)([sub, ...args]);
+  });
+
+  test("view without --body takes --usuario", async () => {
+    loggedIn();
+    mockApi({ "GET /pago/detalle/5": { cabecera: { id: 5 } }, "GET /asiento/detalle/5": asiento(12) });
+    expect((await run(["view", "5", "--usuario", "ana@x.com"])).id).toBe("5");
+  });
+
+  test("view --body sends the cuit token and maps an empty detalle", async () => {
+    loggedIn();
+    const calls = mockApi({ "GET /pago/detalle/3": null });
+    const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
+    await run(["view", "3", "--body"]);
+    const body = JSON.parse(String(stdout.mock.calls[0]![0]));
+    stdout.mockRestore();
+    expect(body).toEqual({ fecha: "", memo: "", referencia: "", imputaciones: [] });
+    expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+  });
+
+  test("view --body NOT_FOUND hints the listing; non-API errors pass through", async () => {
+    loggedIn();
+    mockApi({
+      "GET /pago/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" },
+      "GET /pago/detalle/2": new Response(JSON.stringify({ error: "Imposible cargar" }), { status: 401 }),
+    });
+    const e = await expectAxiError(run(["view", "1", "--body"]), "NOT_FOUND");
+    expect(e.suggestions).toEqual(["Run `sosc-axi cobros` to list ids"]);
+    await expectAxiError(run(["view", "2", "--body"]), "AUTH_REQUIRED");
+  });
+
+  test.each([
+    [{ idclipro: "12a" }, "idclipro must be a numeric id"],
+    [{ idclipro: "a12" }, "idclipro must be a numeric id"],
+    [{ idprovinciaiibb: "12a" }, "idprovinciaiibb must be a numeric id"],
+    [{ idprovinciaiibb: "a12" }, "idprovinciaiibb must be a numeric id"],
+    [{ imputaciones: [{ fv: 1, cuid: "12a" }] }, "imputaciones[0].cuid must be a cuenta id (sosc-axi cuentas)"],
+    [{ imputaciones: [{ fv: 1, cuid: "a12" }] }, "imputaciones[0].cuid must be a cuenta id (sosc-axi cuentas)"],
+    [{ x: Number.POSITIVE_INFINITY, y: [Number.NaN] }, "numbers out of range: x, y[0]"],
+  ])("rejects %j exactly", (patch, message) => {
+    expect(problems({ ...COBRO, ...patch })).toEqual([message]);
+  });
+
+  test("joins every problem in the error", async () => {
+    await expectAxiError(
+      run(["create", "--file", file({ ...COBRO, fecha: "", idcuenta: "x" })]),
+      "VALIDATION_ERROR",
+      /^invalid cobro: fecha must be AAAA-MM-DD; idcuenta must be a numeric id$/,
+    );
+  });
+
+  test("create and update without --file show an example", async () => {
+    const e1 = await fails("--file is required")(["create"]);
+    expect(e1.suggestions).toEqual(["sosc-axi cobros create --file cobro.json --dry-run"]);
+    const e2 = await fails("--file is required")(["update", "5"]);
+    expect(e2.suggestions).toEqual(["sosc-axi cobros update 5 --file cobro.json --dry-run"]);
+  });
+
+  test("create without an id in the response hints how to check", async () => {
+    loggedIn();
+    mockApi({ "PUT /cobro": {} });
+    const e = await expectAxiError(run(["create", "--file", file(COBRO)]), "API_ERROR", "may or may not");
+    expect(e.suggestions).toEqual(["Run `sosc-axi cobros` with the --periodo of its fecha to check"]);
+  });
+
+  test("update reports and hints; refusals hint the way out", async () => {
+    loggedIn();
+    mockApi({
+      "GET /asiento/detalle/5": asiento(12),
+      "PUT /cobro/5": { ok: true },
+      "GET /asiento/detalle/6": asiento(14),
+      "GET /asiento/detalle/7": asiento(12, "2026-12-11"),
+    });
+    expect(await run(["update", "5", "--file", file(COBRO)])).toEqual({
+      cobro: "updated 5",
+      help: ["Run `sosc-axi cobros view 5` to check it"],
+    });
+    const other = await fails("not a cobro")(["update", "6", "--file", file(COBRO)]);
+    expect(other.suggestions).toEqual(["Run `sosc-axi cobros` to list ids"]);
+    const deleted = await fails("cobro 7 is deleted")(["update", "7", "--file", file(COBRO)]);
+    expect(deleted.suggestions).toEqual(["Create a new one: `sosc-axi cobros create --file cobro.json`"]);
+  });
+
+  test("delete without --yes hints both steps", async () => {
+    const e = await fails("needs --yes")(["delete", "5"]);
+    expect(e.suggestions).toEqual([
+      "Run `sosc-axi cobros view 5` to check it is the right one",
+      "sosc-axi cobros delete 5 --yes",
+    ]);
   });
 });

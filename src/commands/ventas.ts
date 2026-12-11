@@ -282,7 +282,7 @@ export const ventas: Command = {
   help,
   module: "venta",
   run: (args) => {
-    const sub = SUBCOMMANDS.get(args[0] ?? "");
+    const sub = SUBCOMMANDS.get(args[0]!);
     if (sub) return sub(args.slice(1));
     return args[0] === "view"
       ? detalle({ command: "ventas", party: "cliente", base: "/venta", args: args.slice(1) })

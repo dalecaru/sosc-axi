@@ -152,18 +152,76 @@ test("an unknown --clipro is NOT_FOUND (the API answers with a misleading fechad
       error: "Error: TypeError: Cannot read properties of undefined (reading 'fechadesde')",
     },
   });
-  await expectAxiError(cuentacorriente.run(["--clipro", "1"], undefined), "NOT_FOUND", "cliente 1 not found");
+  const error = await expectAxiError(
+    cuentacorriente.run(["--clipro", "1"], undefined),
+    "NOT_FOUND",
+    "cliente 1 not found for the active CUIT",
+  );
+  expect(error.suggestions).toEqual(["Run `sosc-axi cuentacorriente` to list clipro ids"]);
+  const prov = await expectAxiError(
+    cuentacorriente.run(["--proveedores", "--clipro", "1"], undefined),
+    "NOT_FOUND",
+    "proveedor 1 not found",
+  );
+  expect(prov.suggestions).toEqual(["Run `sosc-axi cuentacorriente --proveedores` to list clipro ids"]);
   await expectAxiError(cuentacorriente.run([], undefined), "API_ERROR", "fechadesde");
+});
+
+test("--clipro passes other API errors through", async () => {
+  loggedIn();
+  mockApi({ "GET /cuentacorriente/listado": { error: "Error: boom" } });
+  await expectAxiError(cuentacorriente.run(["--clipro", "1"], undefined), "API_ERROR", "boom");
+  mockApi({ "GET /cuentacorriente/listado": Response.json({ error: "Error: fechadesde" }, { status: 401 }) });
+  await expectAxiError(cuentacorriente.run(["--clipro", "1"], undefined), "AUTH_REQUIRED");
+});
+
+test("--proveedores --pendientes keys rows by proveedor and keeps both flags in the hint", async () => {
+  loggedIn();
+  mockApi({ "GET /cuentacorriente/listado": { items: [OTRO] } });
+  expect(await cuentacorriente.run(["--proveedores", "--pendientes", ...range], undefined)).toMatchObject({
+    proveedores: [{ clipro: "4857191", proveedor: "Consumidor Final" }],
+    help: [
+      "Run `sosc-axi cuentacorriente --proveedores --pendientes --clipro <clipro> --desde 2026-01-01 --hasta 2026-10-22` for its movements",
+    ],
+  });
+});
+
+test.each([
+  ["20123456789  Two spaces ", "20123456789", "Two spaces"],
+  ["x20123456789 Prefixed", "", "x20123456789 Prefixed"],
+  ["2012345678 Ten digits", "", "2012345678 Ten digits"],
+  ["20123456789 Two\nlines", "", "20123456789 Two\nlines"],
+  [" Sin CUIT ", "", "Sin CUIT"],
+])("splits the CUIT off clipro %p", async (clipro, cuit, nombre) => {
+  loggedIn();
+  mockApi({ "GET /cuentacorriente/listado": { items: [{ ...OTRO, clipro }] } });
+  expect(await cuentacorriente.run(range, undefined)).toMatchObject({ clientes: [{ cuit, cliente: nombre }] });
+});
+
+test("an empty response body is an empty state", async () => {
+  loggedIn();
+  mockApi({ "GET /cuentacorriente/listado": new Response("") });
+  expect(await cuentacorriente.run(range, undefined)).toEqual({
+    cuentacorriente: "0 clientes with movements in 2026-01-01 to 2026-10-22",
+  });
 });
 
 test.each([
   [["--clipro", "x"], "--clipro must be a numeric id"],
+  [["--clipro", "12a"], "--clipro must be a numeric id"],
+  [["--clipro", "a12"], "--clipro must be a numeric id"],
   [["--desde", "01/01/2026"], "--desde must be AAAA-MM-DD"],
   [["--hasta", "2026"], "--hasta must be AAAA-MM-DD"],
-  [["--periodo", "mes"], "unknown flag --periodo"],
+  [["--periodo", "mes"], "unknown flag --periodo for `cuentacorriente`"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();
   const calls = mockApi({});
   await expectAxiError(cuentacorriente.run(args, undefined), "VALIDATION_ERROR", message);
   expect(calls).toEqual([]);
+});
+
+test("a non-numeric --clipro points at the listing", async () => {
+  loggedIn();
+  const error = await expectAxiError(cuentacorriente.run(["--clipro", "x"], undefined), "VALIDATION_ERROR");
+  expect(error.suggestions).toEqual(["Run `sosc-axi cuentacorriente` to list clipro ids"]);
 });
