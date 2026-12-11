@@ -6,6 +6,7 @@ import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
 import {
+  comprobanteId,
   createComprobante,
   detalle,
   isObject,
@@ -30,6 +31,9 @@ const help = `usage: sosc-axi ventas [--modo <modo>] [--cae <filtro>] [--periodo
                      [--desde <fecha> --hasta <fecha>] [--pagina <n>] [--registros <n>] [--usuario <email>]
        sosc-axi ventas view <id> [--usuario <email>]
        sosc-axi ventas create --file <venta.json | -> [--cae] [--dry-run] [--usuario <email>]
+       sosc-axi ventas update <id> --file <venta.json | -> [--dry-run] [--usuario <email>]
+       sosc-axi ventas delete <id> --yes [--usuario <email>]
+       sosc-axi ventas archive <id> [--usuario <email>]
        sosc-axi ventas cae <id> [--usuario <email>]
        sosc-axi ventas pdf <id> [--output <file | ->] [--usuario <email>]
        sosc-axi ventas email <id>... [--email <address>] [--cliente <idcliente>] [--usuario <email>]
@@ -45,6 +49,7 @@ flags:
   --tipo        F, NC, ND, comma-separated
   --cliente     listing: cliente ids (\`sosc-axi clientes\`); email: cliente id, instead of looking it up
   --file        JSON body of the venta (PUT /venta in the API docs), - reads stdin
+  --yes         confirm the delete
   --dry-run     validate and print the request without sending it
   --output      PDF file (default <id>.pdf), - writes to stdout
   --email       recipient (default the email on file of the cliente)
@@ -53,6 +58,8 @@ Lists the sales of the active CUIT (\`sosc-axi cuits use\` selects it).
 without --periodo, --modo or --cae.
 \`create\` issues a real fiscal document: try --dry-run first. Without --cae the venta is saved
 without a CAE; \`uniqueid\` (generated unless the JSON has one) keeps a retry from creating it twice.
+\`update\` replaces the venta with the whole JSON (\`view\` does not print it in this shape).
+\`delete\` removes the venta; SOS Contador decides whether one with a CAE can be deleted.
 JSON: idtipo_operacion, fecha, idclipro or cuitclipro, fcncnd (F, NC, ND), letra, puntoventa,
 numero, memo, referencia, descuento, uniqueid, imputaciones[] (i, a, v),
 productos[] (id, u unit, fc quantity, fu unit price, fa IVA rate)
@@ -65,6 +72,9 @@ examples:
   sosc-axi ventas view 933742304
   sosc-axi ventas create --file venta.json --dry-run
   sosc-axi ventas create --file venta.json --cae
+  sosc-axi ventas update 933742304 --file venta.json --dry-run
+  sosc-axi ventas delete 933742304 --yes
+  sosc-axi ventas archive 933742304
   sosc-axi ventas cae 933742304
   sosc-axi ventas pdf 933742304 --output factura.pdf
   sosc-axi ventas email 933742304 --email ana@example.com
@@ -161,16 +171,6 @@ async function create(args: string[]) {
       `Run \`sosc-axi ventas email ${id}\` to email it to the cliente`,
     ],
   };
-}
-
-function ventaId(id: string | undefined, sub: string) {
-  if (!id || !/^\d+$/.test(id)) {
-    throw new AxiError("numeric venta id is required", "VALIDATION_ERROR", [
-      `sosc-axi ventas ${sub} <id>`,
-      "Run `sosc-axi ventas` to list ids",
-    ]);
-  }
-  return id;
 }
 
 /** First non-empty value whose key matches, as text: the API publishes no response schema for /cae/status. */
@@ -278,13 +278,59 @@ async function email(args: string[]) {
   return { email: `sent ${what} to ${values.email ?? `the email on file of cliente ${cliente}`}` };
 }
 
+const ventaId = (id: string | undefined, sub: string) => comprobanteId("ventas", sub, id);
+
+async function update(args: string[]) {
+  const { values, positionals } = parse(
+    "ventas update",
+    args,
+    { file: { type: "string" }, "dry-run": { type: "boolean" }, usuario: { type: "string" } },
+    1,
+  );
+  const id = ventaId(positionals[0], "update");
+  const body = readBody(values.file, "venta", `sosc-axi ventas update ${id} --file venta.json --dry-run`);
+  const errors = problems(body);
+  if (errors.length) throw new AxiError(`invalid venta: ${errors.join("; ")}`, "VALIDATION_ERROR");
+  if (values["dry-run"]) return { request: `PUT /venta/${id} (dry run, nothing sent)`, body };
+  const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
+  await api(`/venta/${id}`, { method: "PUT", token: jwtc, usuario, body });
+  return { venta: `updated ${id}`, help: [`Run \`sosc-axi ventas view ${id}\` to check it`] };
+}
+
+async function remove(args: string[]) {
+  const { values, positionals } = parse(
+    "ventas delete",
+    args,
+    { yes: { type: "boolean" }, usuario: { type: "string" } },
+    1,
+  );
+  const id = ventaId(positionals[0], "delete");
+  if (!values.yes) {
+    throw new AxiError(`deleting venta ${id} needs --yes`, "VALIDATION_ERROR", [
+      `Run \`sosc-axi ventas view ${id}\` to check it is the right one`,
+      `sosc-axi ventas delete ${id} --yes`,
+    ]);
+  }
+  const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
+  await api(`/venta/${id}`, { method: "DELETE", token: jwtc, usuario });
+  return { venta: `deleted ${id}` };
+}
+
+async function archive(args: string[]) {
+  const { values, positionals } = parse("ventas archive", args, { usuario: { type: "string" } }, 1);
+  const id = ventaId(positionals[0], "archive");
+  const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
+  await api(`/venta/archivar/${id}`, { method: "PUT", token: jwtc, usuario });
+  return { venta: `archived ${id}` };
+}
+
 const SUBCOMMANDS = new Map<string, (args: string[]) => ReturnType<Command["run"]>>(
-  Object.entries({ create, cae, pdf, email }),
+  Object.entries({ create, update, delete: remove, archive, cae, pdf, email }),
 );
 
 export const ventas: Command = {
   name: "ventas",
-  summary: "List and view sales of the active CUIT; create, cae, pdf and email issue them",
+  summary: "List and view sales of the active CUIT; create, update, delete, archive, cae, pdf and email manage them",
   help,
   module: "venta",
   run: (args) => {

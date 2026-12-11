@@ -265,8 +265,8 @@ describe("cae", () => {
   });
 
   test("requires a numeric id", async () => {
-    await expectAxiError(ventas.run(["cae"], undefined), "VALIDATION_ERROR", "numeric venta id is required");
-    await expectAxiError(ventas.run(["cae", "x"], undefined), "VALIDATION_ERROR", "numeric venta id is required");
+    await expectAxiError(ventas.run(["cae"], undefined), "VALIDATION_ERROR", "numeric ventas id is required");
+    await expectAxiError(ventas.run(["cae", "x"], undefined), "VALIDATION_ERROR", "numeric ventas id is required");
   });
 });
 
@@ -313,7 +313,7 @@ describe("pdf", () => {
   });
 
   test("requires a numeric id", async () => {
-    await expectAxiError(ventas.run(["pdf"], undefined), "VALIDATION_ERROR", "numeric venta id is required");
+    await expectAxiError(ventas.run(["pdf"], undefined), "VALIDATION_ERROR", "numeric ventas id is required");
   });
 });
 
@@ -363,9 +363,64 @@ describe("email", () => {
 
   test("validates ids, --cliente and --email", async () => {
     mockApi({});
-    await expectAxiError(ventas.run(["email"], undefined), "VALIDATION_ERROR", "numeric venta id is required");
-    await expectAxiError(ventas.run(["email", "5", "x"], undefined), "VALIDATION_ERROR", "numeric venta id");
+    await expectAxiError(ventas.run(["email"], undefined), "VALIDATION_ERROR", "numeric ventas id is required");
+    await expectAxiError(ventas.run(["email", "5", "x"], undefined), "VALIDATION_ERROR", "numeric ventas id");
     await expectAxiError(ventas.run(["email", "5", "--cliente", "x"], undefined), "VALIDATION_ERROR", "--cliente");
     await expectAxiError(ventas.run(["email", "5", "--email", "nope"], undefined), "VALIDATION_ERROR", "--email");
+  });
+});
+
+describe("update, delete, archive", () => {
+  const VENTA = { cuitclipro: "50000000016", fcncnd: "F", letra: "C", puntoventa: 1, imputaciones: [{ i: 1, v: 10 }] };
+  const file = (body: unknown) => {
+    const path = join(mkdtempSync(join(tmpdir(), "venta-")), "venta.json");
+    writeFileSync(path, JSON.stringify(body));
+    return path;
+  };
+  const run = (args: string[]) => ventas.run(args, undefined) as Promise<Record<string, unknown>>;
+
+  test("update PUTs the whole venta to its id", async () => {
+    loggedIn();
+    const calls = mockApi({ "PUT /venta/5": { ok: true } });
+    const out = await run(["update", "5", "--file", file(VENTA)]);
+    expect(calls[0]).toMatchObject({ method: "PUT", auth: "Bearer jwtc-11", body: VENTA });
+    expect(out.venta).toBe("updated 5");
+  });
+
+  test("update validates, and --dry-run sends nothing", async () => {
+    const calls = mockApi({});
+    await expectAxiError(run(["update", "5", "--file", file({ ...VENTA, letra: "Z" })]), "VALIDATION_ERROR", "letra");
+    const out = await run(["update", "5", "--file", file(VENTA), "--dry-run"]);
+    expect(out.request).toBe("PUT /venta/5 (dry run, nothing sent)");
+    expect(calls).toEqual([]);
+  });
+
+  test("delete needs --yes", async () => {
+    const calls = mockApi({});
+    const e = await expectAxiError(run(["delete", "5"]), "VALIDATION_ERROR", "needs --yes");
+    expect(e.suggestions).toContain("sosc-axi ventas delete 5 --yes");
+    expect(calls).toEqual([]);
+  });
+
+  test("delete --yes DELETEs, surfacing API refusals", async () => {
+    loggedIn();
+    const calls = mockApi({ "DELETE /venta/5": { ok: true } });
+    expect((await run(["delete", "5", "--yes"])).venta).toBe("deleted 5");
+    expect(calls[0]!.method).toBe("DELETE");
+    mockApi({ "DELETE /venta/6": { error: "Error: tiene CAE" } });
+    await expectAxiError(run(["delete", "6", "--yes"]), "API_ERROR", "tiene CAE");
+  });
+
+  test("archive PUTs /venta/archivar", async () => {
+    loggedIn();
+    const calls = mockApi({ "PUT /venta/archivar/5": { ok: true } });
+    expect((await run(["archive", "5"])).venta).toBe("archived 5");
+    expect(calls[0]!.method).toBe("PUT");
+  });
+
+  test.each(["update", "delete", "archive"])("%s needs a numeric id", async (sub) => {
+    mockApi({});
+    const e = await expectAxiError(run([sub, "x"]), "VALIDATION_ERROR", "numeric ventas id");
+    expect(e.suggestions).toContain(`sosc-axi ventas ${sub} <id>`);
   });
 });
