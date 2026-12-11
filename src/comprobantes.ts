@@ -75,7 +75,7 @@ export async function listado(opts: {
   /** Column naming the counterparty: cliente for ventas, proveedor for compras. */
   party: "cliente" | "proveedor";
   args: string[];
-  /** false: no --desde/--hasta (cobro, pago and recibo reject entre_fechas). */
+  /** false: no --desde/--hasta (recibo rejects entre_fechas). */
   range?: false;
   /** false: no cae column (cobros, pagos and recibos never carry one). */
   cae?: false;
