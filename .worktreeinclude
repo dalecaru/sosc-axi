@@ -1,0 +1,4 @@
+# local env vars
+.env
+# claude local settings
+.claude/settings.local.json

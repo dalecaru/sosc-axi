@@ -1,0 +1,18 @@
+# Treehouse worktree pool: https://github.com/kunchenguid/treehouse
+#
+# Pool of pre-warmed git worktrees so several agents can work the repo in
+# parallel without stepping on each other. `treehouse get` acquires one.
+
+max_trees = 3
+
+# In-project pool at <repo>/.treehouse, so worktrees sit next to the code and
+# go away with the project. Tooling that walks the whole tree has to skip it:
+# see the .treehouse entries in .gitignore, .air*.toml and .betterleaks.toml.
+# Go tooling ignores dot-directories on its own.
+root = "."
+
+vcs = "git"
+
+# NOTE: treehouse only reads [hooks] from the user-level config
+# (~/.config/treehouse/config.toml); hooks declared here are ignored. Point
+# post_create there at ./scripts/treehouse-post-create.sh - see AGENTS.md.
