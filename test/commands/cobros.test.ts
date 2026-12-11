@@ -42,7 +42,10 @@ test("has no date range (the API rejects entre_fechas)", async () => {
 
 test("view <id> reads /pago/detalle (the API's /cobro/detalle is broken)", async () => {
   loggedIn();
-  mockApi({ "GET /pago/detalle/945761326": { cabecera: { clipro: "Consumidor Final", letra: "R", numero: 4900 } } });
+  mockApi({
+    "GET /pago/detalle/945761326": { cabecera: { clipro: "Consumidor Final", letra: "R", numero: 4900 } },
+    "GET /asiento/detalle/945761326": {},
+  });
   const out = (await cobros.run(["view", "945761326"], undefined)) as Record<string, unknown>;
   expect(out.cliente).toBe("Consumidor Final");
   expect(out.factura).toBe("R-0000-00004900");
@@ -52,4 +55,10 @@ test("view of an unknown id is NOT_FOUND", async () => {
   loggedIn();
   mockApi({ "GET /pago/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" } });
   await expectAxiError(cobros.run(["view", "1"], undefined), "NOT_FOUND", "cobros 1 not found");
+});
+
+test("delete goes through the shared cobro/pago writes", async () => {
+  loggedIn();
+  mockApi({ "GET /asiento/detalle/5": { cabecera: { idtipo_operacion: 12 } }, "DELETE /cobro/5": {} });
+  expect(await cobros.run(["delete", "5", "--yes"], undefined)).toEqual({ cobro: "deleted 5" });
 });

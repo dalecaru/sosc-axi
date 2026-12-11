@@ -3,9 +3,12 @@ import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
 import {
+  amount,
+  asientoDetalle,
   cents,
   comprobanteId,
   createComprobante,
+  type Detalle,
   isObject,
   nonFinite,
   num,
@@ -25,7 +28,7 @@ const help = `usage: sosc-axi asientos [--periodo <periodo>] [--pagina <n>] [--r
        sosc-axi asientos update <id> --file <asiento.json | -> [--dry-run] [--usuario <email>]
        sosc-axi asientos delete <id> --yes [--usuario <email>]
 flags:
-  --periodo     hoy, ayer, semana, mes (default), mes_anterior, anio (last calendar year)
+  --periodo     hoy, ayer, semana, mes (default), mes_anterior, anio (this calendar year)
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
   --body        print the asiento as JSON, the shape create and update take
@@ -51,7 +54,6 @@ examples:
 `;
 
 type Asiento = { id?: unknown; fecha?: unknown; comprobante?: unknown; montototal?: unknown; memo?: unknown };
-type Detalle = { cabecera?: Record<string, unknown>; imputaciones?: Record<string, unknown>[] };
 
 /** idtipo_operacion of manual asientos; ventas, compras, cobros and pagos have their own. */
 const MANUAL = 103;
@@ -95,21 +97,6 @@ async function list(args: string[]) {
   };
 }
 
-/** `/asiento/detalle/{id}` answers for any comprobante id, not only manual asientos. */
-async function fetchDetalle(id: string, token: string, usuario: string): Promise<Detalle> {
-  try {
-    return (await api<Detalle>(`/asiento/detalle/${id}`, { token, usuario })) ?? {};
-  } catch (error) {
-    // Unknown ids answer "Imposible cargar detalles del asiento".
-    if ((error as AxiError).code === "API_ERROR" && /imposible cargar/i.test((error as Error).message)) {
-      throw new AxiError(`asiento ${id} not found for the active CUIT`, "NOT_FOUND", [
-        "Run `sosc-axi asientos` to list ids",
-      ]);
-    }
-    throw error;
-  }
-}
-
 /** The detalle as the PUT body: same data, other names (idcuenta is cuid, montodebe fd, montohaber fh). */
 const toBody = (res: Detalle) => {
   const c = res.cabecera ?? {};
@@ -136,7 +123,7 @@ async function view(args: string[]) {
   );
   const id = comprobanteId("asientos", "view", positionals[0]);
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  const res = await fetchDetalle(id, jwtc, usuario);
+  const res = await asientoDetalle(id, "asientos", jwtc, usuario);
   if (values.body) {
     // Raw JSON, not the usual TOON, so it can be saved, edited and passed to --file.
     process.stdout.write(`${JSON.stringify(toBody(res), null, 2)}\n`);
@@ -158,10 +145,6 @@ async function view(args: string[]) {
     })),
   };
 }
-
-/** fd/fh as the API example sends them ("100.00") or as plain numbers. */
-const amount = (v: unknown) =>
-  typeof v === "number" ? v : typeof v === "string" && /^\d+(\.\d+)?$/.test(v) ? Number(v) : Number.NaN;
 
 function problems(v: Record<string, unknown>) {
   const out: string[] = [];
@@ -213,7 +196,7 @@ function readAsiento(file: string | undefined, example: string) {
  * Returns whether it is already deleted (DELETE only sets fechabaja).
  */
 async function manual(id: string, token: string, usuario: string) {
-  const c = (await fetchDetalle(id, token, usuario)).cabecera ?? {};
+  const c = (await asientoDetalle(id, "asientos", token, usuario)).cabecera ?? {};
   const op = c.idtipo_operacion;
   if (num(op) !== MANUAL) {
     throw new AxiError(`${id} is not a manual asiento (idtipo_operacion ${str(op) || "unknown"})`, "VALIDATION_ERROR", [

@@ -46,7 +46,7 @@ Sessions live in `~/.config/sosc-axi/accounts.json` (mode 0600). Override with `
 
 ## Ventas, compras, cobros, pagos and recibos
 
-Read-only listings and detail for the active CUIT, 50 rows per page:
+Listings and detail for the active CUIT, 50 rows per page:
 
 ```sh
 sosc-axi ventas                                   # facturas of this month
@@ -81,6 +81,19 @@ sosc-axi ventas email 933742304 --email ana@example.com
 ```
 
 Each venta gets a `uniqueid` (a fresh UUID unless the JSON has one), so retrying with the same one does not create it twice. Use a test CUIT while trying this out.
+
+## Recording cobros and pagos
+
+`cobros` and `pagos` record money in from a cliente and money out to a proveedor, from a JSON body shaped like `PUT /cobro` (or `/pago`) in the [API docs](#api-spec). `idcuenta` is the main caja or banco cuenta, and `imputaciones` split the amount across fondos (`fv` amount, `cuid` cuenta id):
+
+```sh
+sosc-axi cobros view 983287243 --body > cobro.json   # as the JSON create and update take
+sosc-axi cobros create --file cobro.json --dry-run   # validate and show the request, send nothing
+sosc-axi pagos update 973955919 --file pago.json     # replace it with the whole JSON
+sosc-axi pagos delete 973955919 --yes                # marks it deleted; a second delete is a no-op
+```
+
+`update` and `delete` check the id is a cobro (or a pago) first. `delete` marks it deleted: listings leave it out, `view` shows it with the date, and `update` refuses it.
 
 ## Cuenta corriente
 
@@ -123,7 +136,7 @@ sosc-axi mayor 01.01.01 --ejercicio 2025          # every cuenta under a rubro
 sosc-axi sumasysaldos --desde 2026-09-01 --hasta 2026-09-30   # trial balance with totals
 ```
 
-Ventas, compras, cobros and pagos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. `asientos --periodo` adds `anio` (last calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
+Ventas, compras, cobros and pagos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. `asientos --periodo` adds `anio` (this calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
 
 ## Clientes, productos, cuentas and centros de costo
 
