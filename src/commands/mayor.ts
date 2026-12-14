@@ -88,6 +88,6 @@ export const mayor: Command = {
   name: "mayor",
   summary: "Libro mayor (general ledger) of one cuenta of the active CUIT for an ejercicio",
   help,
-  module: "mayor",
+  module: "Mayor",
   run,
 };

@@ -77,7 +77,7 @@ test("view <id> shows one venta", async () => {
 });
 
 test("wraps the venta module", () => {
-  expect(ventas.module).toBe("venta");
+  expect(ventas.module).toBe("Ventas");
 });
 
 test.each(["create", "update", "delete", "archive", "cae", "pdf", "email"])(

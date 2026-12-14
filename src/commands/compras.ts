@@ -229,7 +229,7 @@ export const compras: Command = {
   name: "compras",
   summary: "List and view purchases of the active CUIT; create, update and delete record them",
   help,
-  module: "compra",
+  module: "Compras",
   run: (args) =>
     SUBCOMMANDS.get(args[0] ?? "")?.(args.slice(1)) ??
     listado({

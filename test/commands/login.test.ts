@@ -25,7 +25,7 @@ function terminal(...answers: string[]) {
 const ok = (listado: unknown = CUITS) => mockApi({ "POST /login": { jwt: TOKEN }, "GET /cuit/listado": listado });
 
 test("wraps the acceso module", () => {
-  expect(login.module).toBe("acceso");
+  expect(login.module).toBe("Acceso");
 });
 
 describe("validation", () => {

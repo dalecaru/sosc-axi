@@ -115,6 +115,6 @@ export const clientes: Command = {
   name: "clientes",
   summary: "List clientes and proveedores of the active CUIT",
   help,
-  module: "cliente",
+  module: "Clientes y proveedores",
   run,
 };

@@ -89,6 +89,6 @@ export const cuits: Command = {
   name: "cuits",
   summary: "List CUITs of the account; `cuits use <cuit>` selects one, `cuits sct|ccma` shows its AFIP debt",
   help,
-  module: "cuit",
+  module: "CUIT",
   run,
 };

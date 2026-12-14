@@ -17,6 +17,6 @@ export const cobros: Command = {
   name: "cobros",
   summary: "List collections (money in) of the active CUIT; view, create, update and delete manage them",
   help,
-  module: "cobro",
+  module: "Cobros",
   run: cobropago("cobros"),
 };

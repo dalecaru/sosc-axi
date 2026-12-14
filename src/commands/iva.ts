@@ -81,6 +81,6 @@ export const iva: Command = {
   name: "iva",
   summary: "F2002 IVA por actividad of the active CUIT: débito, crédito, retenciones and percepciones",
   help,
-  module: "iva",
+  module: "IVA",
   run,
 };

@@ -74,6 +74,6 @@ export const libroiva: Command = {
   name: "libroiva",
   summary: "Libro IVA ventas or compras of the active CUIT for an ejercicio or month, with totals",
   help,
-  module: "libroiva",
+  module: ["Libro IVA ventas", "Libro IVA compras"],
   run,
 };

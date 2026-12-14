@@ -35,6 +35,6 @@ export const puntosventa: Command = {
   name: "puntosventa",
   summary: "List puntos de venta of the active CUIT",
   help,
-  module: "puntoventa",
+  module: "Puntos de venta",
   run,
 };

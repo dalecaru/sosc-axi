@@ -50,5 +50,5 @@ test("takes no paging flags", async () => {
 });
 
 test("wraps the puntoventa module", () => {
-  expect(puntosventa.module).toBe("puntoventa");
+  expect(puntosventa.module).toBe("Puntos de venta");
 });

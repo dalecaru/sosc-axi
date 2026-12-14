@@ -49,6 +49,6 @@ export const modificadores: Command = {
   name: "modificadores",
   summary: "List grupos de modificadores",
   help,
-  module: "grupomodificador",
+  module: "Grupos de modificadores",
   run,
 };

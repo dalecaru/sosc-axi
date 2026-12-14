@@ -29,7 +29,7 @@ test("rejects unknown flags", async () => {
 });
 
 test("wraps the cuit module", () => {
-  expect(status.module).toBe("cuit");
+  expect(status.module).toBe("CUIT");
 });
 
 test("checks the user token and the active CUIT token", async () => {

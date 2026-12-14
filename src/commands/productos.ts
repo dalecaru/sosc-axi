@@ -39,6 +39,6 @@ export const productos: Command = {
   name: "productos",
   summary: "List productos of the active CUIT",
   help,
-  module: "producto",
+  module: "Productos",
   run,
 };

@@ -26,7 +26,7 @@ const loggedIn = (extra: Partial<{ cuit: string; cached: boolean }> = {}) =>
   });
 
 test("wraps the cuit module", () => {
-  expect(cuits.module).toBe("cuit");
+  expect(cuits.module).toBe("CUIT");
 });
 
 describe("list", () => {

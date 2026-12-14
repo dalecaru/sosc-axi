@@ -184,7 +184,7 @@ Without `--tipo`, `clientes` also reads both side lists in full to label rows, s
 
 ## API spec
 
-`openapi/sos-contador.openapi.yaml` is generated from the [official Postman documentation](https://documenter.getpostman.com/view/1566360/SWTD6vnC?version=latest), whose raw collection is kept next to it. Do not edit either file by hand.
+`openapi/sos-contador.openapi.yaml` is the official OpenAPI spec of the API Comunidad ([docs](https://api.sos-contador.com/docs/legacy)), converted to YAML. Do not edit it by hand. Its request examples show the raw API and may not pass CLI validation; for the JSON `create` and `update` take, see each command's `--help`, and `view <id> --body` for `cobros`, `pagos` and `compras`.
 
 ```sh
 bun run sync:openapi            # fetch upstream and regenerate

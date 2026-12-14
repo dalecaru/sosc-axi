@@ -17,7 +17,7 @@ export const recibos: Command = {
   name: "recibos",
   summary: "List receipts of the active CUIT",
   help,
-  module: "recibo",
+  module: "Recibos de sueldo",
   run: (args) =>
     listado({
       command: "recibos",
