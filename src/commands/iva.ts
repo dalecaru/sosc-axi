@@ -13,8 +13,9 @@ flags:
 Shows the F2002 (IVA por actividad) of the active CUIT (\`sosc-axi cuits use\` selects it): débito and crédito
 fiscal per alícuota, notas de crédito, compras no gravadas, operaciones exentas, retenciones,
 percepciones sufridas, pagos a cuenta and saldo anterior.
-Percepciones from API \`ivatomableacuenta\` reverse the API sign to show the amount suffered.
-Rows from API \`percepciones\`, and amounts in \`pagos_a_cuenta\` and \`saldo_anterior\`, keep the API sign.
+Each percepción row's \`origen\` names its API section. For \`ivatomableacuenta\`,
+\`monto\` reverses the API sign to show the amount suffered. For \`percepciones\`,
+\`pagos_a_cuenta\` and \`saldo_anterior\`, \`monto\` keeps the API sign.
 examples:
   sosc-axi iva --mes 09
   sosc-axi iva --ejercicio 2025
@@ -48,7 +49,8 @@ const cuenta = (r: Row) => ({
   monto: cents(num(r.montoneto)),
 });
 
-const percepcion = (r: Row, comprobante: unknown, monto: number) => ({
+const percepcion = (r: Row, origen: "percepciones" | "ivatomableacuenta", comprobante: unknown, monto: number) => ({
+  origen,
   descripcion: str(r.descripcion),
   rubro: str(r.rubro),
   fecha: str(r.fecha).slice(0, 10),
@@ -89,8 +91,10 @@ async function run(args: string[]) {
       .map((r) => ({ descripcion: str(r.descripcion), monto: cents(num(r.montoneto)) })),
     // In #77's live check, percepciones was empty; IVA percepciones sufridas were booked negative in ivatomableacuenta.
     percepciones: [
-      ...rows("percepciones").map((r) => percepcion(r, r.numeroretencion, num(r.montoneto))),
-      ...rows("ivatomableacuenta").map((r) => percepcion(r, r.numeropercepcion, -num(r.montoneto))),
+      ...rows("percepciones").map((r) => percepcion(r, "percepciones", r.numeroretencion, num(r.montoneto))),
+      ...rows("ivatomableacuenta").map((r) =>
+        percepcion(r, "ivatomableacuenta", r.numeropercepcion, -num(r.montoneto)),
+      ),
     ],
     pagos_a_cuenta: rows("ivaacuenta").map(cuenta),
     saldo_anterior: rows("saldoanterior").map(cuenta),

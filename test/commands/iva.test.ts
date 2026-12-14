@@ -126,6 +126,7 @@ test("maps the F2002 sections of one month", async () => {
     retenciones: [{ descripcion: "01.01.03.150 Crédito Fiscal por uso terminal POS", monto: 12.5 }],
     percepciones: [
       {
+        origen: "percepciones",
         descripcion: "Percepción aduanera",
         rubro: "IVA Aduana",
         fecha: "2026-09-02",
@@ -134,6 +135,7 @@ test("maps the F2002 sections of one month", async () => {
         monto: 42.13,
       },
       {
+        origen: "ivatomableacuenta",
         descripcion: "Percepción sobre compra",
         rubro: "Percepcion IVA Sufrida",
         fecha: "2026-09-01",
@@ -163,7 +165,15 @@ test("keeps IVA percepciones sufridas when the API's percepciones section is emp
     cuit: "20123456789",
     periodo: "2025",
     percepciones: [
-      { descripcion: "", rubro: "Percepcion IVA Sufrida", fecha: "", cuit: "", comprobante: "000001", monto: 10 },
+      {
+        origen: "ivatomableacuenta",
+        descripcion: "",
+        rubro: "Percepcion IVA Sufrida",
+        fecha: "",
+        cuit: "",
+        comprobante: "000001",
+        monto: 10,
+      },
     ],
   });
 });
