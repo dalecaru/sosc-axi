@@ -313,6 +313,21 @@ describe("update and delete", () => {
   });
 
   test.each([
+    ["update", "PUT"],
+    ["delete", "DELETE"],
+  ])("%s refuses a negative id answer without a retry hint", async (sub, method) => {
+    loggedIn();
+    mockApi({ "GET /asiento/detalle/5": DETALLE, [`${method} /asiento/5`]: { id: -4 } });
+    const args = sub === "update" ? ["update", "5", "--file", file(ASIENTO)] : ["delete", "5", "--yes"];
+    const e = await expectAxiError(
+      run(args),
+      "API_ERROR",
+      `${method} /asiento/5 rejected by the API (id -4): duplicate tipo`,
+    );
+    expect(e.suggestions).toEqual([]);
+  });
+
+  test.each([
     ["update", "--file"],
     ["delete", "--yes"],
   ])("%s refuses the asiento of a venta, compra, cobro or pago", async (sub, flag) => {

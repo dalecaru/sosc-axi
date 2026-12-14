@@ -471,11 +471,13 @@ describe("write plumbing", () => {
     await expectAxiError(write(), "API_ERROR", "tiene CAE");
     mockApi({ "DELETE /asiento/5": new Response(JSON.stringify({ id: -1 }), { status: 401 }) });
     await expectAxiError(write(), "AUTH_REQUIRED");
-    mockApi({
-      "DELETE /asiento/5": new Response(JSON.stringify({ id: -1, error: "Error: Timeout" }), { status: 504 }),
-    });
-    const t = await expectAxiError(write(), "API_ERROR", "SOS Contador: Timeout");
-    expect(t.suggestions).toEqual(["The change may have gone through: check it before retrying"]);
+    for (const status of [202, 504]) {
+      mockApi({
+        "DELETE /asiento/5": new Response(JSON.stringify({ id: -1, error: "Error: Timeout" }), { status }),
+      });
+      const t = await expectAxiError(write(), "API_ERROR", "SOS Contador: Timeout");
+      expect(t.suggestions).toEqual(["The change may have gone through: check it before retrying"]);
+    }
   });
 
   test("validCuit checks the AFIP check digit; nonFinite finds nested Infinity", () => {
