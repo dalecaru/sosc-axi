@@ -210,7 +210,7 @@ async function email(args: string[]) {
     cliente = [...found][0];
   }
 
-  await api("/email/enviar", {
+  const res = await api<{ encolado?: unknown }>("/email/enviar", {
     method: "POST",
     token: jwtc,
     usuario,
@@ -220,8 +220,13 @@ async function email(args: string[]) {
       ...(values.email ? { email: values.email } : {}),
     },
   });
+  if (res?.encolado !== true) {
+    throw new AxiError("SOS Contador did not queue the email", "API_ERROR", [
+      "Check the ventas and the cliente email, then retry",
+    ]);
+  }
   const what = `${ids.length > 1 ? "ventas" : "venta"} ${ids.join(", ")}`;
-  return { email: `sent ${what} to ${values.email ?? `the email on file of cliente ${cliente}`}` };
+  return { email: `queued ${what} to ${values.email ?? `the email on file of cliente ${cliente}`}` };
 }
 
 const ventaId = (id: string | undefined, sub: string) => comprobanteId("ventas", sub, id);
@@ -266,7 +271,10 @@ async function archive(args: string[]) {
   const { values, positionals } = parse("ventas archive", args, { usuario: { type: "string" } }, 1);
   const id = ventaId(positionals[0], "archive");
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  await api(`/venta/archivar/${id}`, { method: "PUT", token: jwtc, usuario });
+  const res = await api<{ archivado?: unknown }>(`/venta/archivar/${id}`, { method: "PUT", token: jwtc, usuario });
+  if (res?.archivado !== true) {
+    throw new AxiError(`venta ${id} not found for the active CUIT`, "NOT_FOUND", ["Run `sosc-axi ventas` to list ids"]);
+  }
   return { venta: `archived ${id}` };
 }
 
