@@ -153,6 +153,21 @@ describe("view", () => {
     stdout.mockRestore();
   });
 
+  test("--body refuses sub-cent amounts", async () => {
+    loggedIn();
+    const [a, b] = DETALLE.imputaciones;
+    mockApi({
+      "GET /movimiento/detalle/5": {
+        ...DETALLE,
+        imputaciones: [
+          { ...a, montodebe: 0.0001 },
+          { ...b, montohaber: 0.0001 },
+        ],
+      },
+    });
+    await expectAxiError(run(["view", "5", "--body"]), "VALIDATION_ERROR", "imputaciones[0] (Tarjeta) 0.0001");
+  });
+
   test("an unknown id, an asiento or an empty detalle is NOT_FOUND", async () => {
     loggedIn();
     mockApi({

@@ -139,6 +139,16 @@ const DETALLE = {
   ],
 };
 
+test("view --body refuses sub-cent amounts", async () => {
+  loggedIn();
+  const imputaciones = [
+    { montodebe: 2718002.825, montohaber: 0, idcuenta: 14389570, cuenta: "Banco" },
+    { montodebe: 0, montohaber: 2718002.825, idcuenta: 14389572, cuenta: "Caja" },
+  ];
+  mockApi({ "GET /asiento/detalle/9": { ...DETALLE, imputaciones } });
+  await expectAxiError(run(["view", "9", "--body"]), "VALIDATION_ERROR", "imputaciones[1] (Caja) 2718002.825");
+});
+
 const ASIENTO = {
   fecha: "2026-12-11",
   memo: "Depósito",

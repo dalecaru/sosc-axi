@@ -406,6 +406,19 @@ export async function asientoDetalle(
 /** An asiento or movimiento detalle as its PUT body: same data, other names (idcuenta is cuid, montodebe fd, montohaber fh). */
 export const asientoBody = (res: Detalle) => {
   const c = res.cabecera ?? {};
+  // The API stores sub-cent amounts (e.g. 14519999.9977) but create/update take 2 decimals: refuse rather than round.
+  // ponytail: checks the parsed number; amounts above ~1e11 with sub-cent digits lose them in JSON.parse before this check, keep raw decimal tokens in api() if such amounts appear
+  const lossy = (res.imputaciones ?? []).flatMap((i, n) =>
+    [i.montodebe, i.montohaber]
+      .map(num)
+      .filter((m) => cents(m) !== m)
+      .map((m) => `imputaciones[${n}] (${str(i.cuenta) || str(i.idcuenta)}) ${m}`),
+  );
+  if (lossy.length) {
+    throw new AxiError(`amounts with more than 2 decimals: ${lossy.join("; ")}`, "VALIDATION_ERROR", [
+      "This entry cannot round-trip through --file: rounding would change the stored amounts",
+    ]);
+  }
   return {
     fecha: str(c.fecha).slice(0, 10),
     memo: str(c.memo),
