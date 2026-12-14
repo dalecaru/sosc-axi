@@ -96,7 +96,7 @@ sosc-axi pagos update 973955919 --file pago.json     # replaces the full imputac
 sosc-axi pagos delete 973955919 --yes                # marks it deleted; a second delete is a no-op
 ```
 
-`update` keeps the existing date, number, cliente/proveedor, centro de costo, memo and currency if omitted. Omitting `imputaciones` clears them. On `create`, `idcomprobante` can link a cobro to a venta or a pago to a compra for the same cliente or proveedor.
+`update` keeps the existing date, number, cliente/proveedor, centro de costo, memo and currency if omitted. The CLI requires a non-empty `imputaciones` list on both `create` and `update`. On `update`, send the complete list: it replaces every previous row. The raw API clears those rows if the list is omitted; the CLI rejects that request. On `create`, `idcomprobante` can link a cobro to a venta or a pago to a compra for the same cliente or proveedor.
 
 `update` and `delete` check the id is a cobro (or a pago) first. `delete` marks it deleted: listings leave it out, `view` shows it with the date, and `update` refuses it.
 

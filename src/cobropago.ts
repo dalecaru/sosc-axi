@@ -48,7 +48,8 @@ flags:
   --dry-run     validate and print the request without sending it
 \`view <id> --body > ${noun}.json\` exports JSON for \`update\` or \`create\` (check numero before creating a copy).
 \`update\` preserves fecha, numero, ${party}, centro de costo, memo and moneda when omitted.
-Send the complete imputaciones list: it replaces all previous rows, and omitting it clears them.
+Both create and update require a non-empty imputaciones list. On update, send the full list: it replaces all previous rows.
+The raw API clears those rows if the list is omitted; the CLI rejects that request.
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
 JSON fields:
   fecha (AAAA-MM-DD; defaults to today on create), numero (document number), memo, uniqueid (caller-supplied operation ID)
@@ -93,8 +94,8 @@ export function problems(v: Record<string, unknown>) {
   // Live PUT probes confirmed that neither endpoint persists referencia (issue #77).
   if ("referencia" in v) out.push("referencia is not supported; use memo instead");
   const rows = v.imputaciones;
-  if (rows !== undefined && !Array.isArray(rows)) out.push("imputaciones must be an array");
-  if (Array.isArray(rows)) {
+  if (!Array.isArray(rows) || !rows.length) out.push("imputaciones must be a non-empty array");
+  else {
     rows.forEach((m, i) => {
       if (!isObject(m)) {
         out.push(`imputaciones[${i}] must be an object`);

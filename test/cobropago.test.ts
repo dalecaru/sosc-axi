@@ -63,7 +63,8 @@ test.each([
 ] as const)("%s help explains create links and what update replaces", (command, document, party) => {
   const help = writeHelp(command);
   expect(help).toContain(`idcomprobante (create only): internal ID of an active ${document} for the same ${party}`);
-  expect(help).toContain("imputaciones list: it replaces all previous rows, and omitting it clears them");
+  expect(help).toContain("Both create and update require a non-empty imputaciones list");
+  expect(help).toContain("it replaces all previous rows");
   expect(help).not.toContain("referencia");
 });
 
@@ -168,7 +169,7 @@ describe("validation", () => {
     [{ idcomprobante: "x" }, "idcomprobante must be a numeric id"],
     [{ numero: 1.5 }, "numero must be an integer"],
     [{ uniqueid: 1 }, "uniqueid must be a string"],
-    [{ imputaciones: "x" }, "imputaciones must be an array"],
+    [{ imputaciones: "x" }, "imputaciones must be a non-empty array"],
     [{ imputaciones: [1] }, "imputaciones[0] must be an object"],
     [{ imputaciones: [{}] }, "imputaciones[0].fv must be a positive amount"],
     [{ imputaciones: [{ fv: 0, cuid: 1 }] }, "imputaciones[0].fv must be a positive amount"],
@@ -177,6 +178,19 @@ describe("validation", () => {
     [{ x: Number.POSITIVE_INFINITY }, "numbers out of range: x"],
   ])("rejects %j", (patch, message) => {
     expect(problems({ ...COBRO, ...patch }).join("; ")).toContain(message);
+  });
+
+  test.each(["cobros", "pagos"] as const)("%s rejects missing and empty imputaciones before any request", async (kind) => {
+    loggedIn();
+    const calls = mockApi({});
+    const command = cobropago(kind);
+    for (const body of [{}, { memo: "new memo" }, { imputaciones: [] }]) {
+      const flags = ["--file", file(body)];
+      for (const args of [["create", ...flags], ["update", "5", ...flags]]) {
+        await expectAxiError(command(args), "VALIDATION_ERROR", "imputaciones must be a non-empty array");
+      }
+    }
+    expect(calls).toEqual([]);
   });
 });
 
@@ -227,27 +241,25 @@ describe("create", () => {
 });
 
 describe("update and delete", () => {
-  test.each([{ memo: "new memo" }, { imputaciones: [] }, { imputaciones: [{ fv: 12 }] }])(
-    "update sends only the supplied fields: %j",
-    async (body) => {
-      loggedIn();
-      const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { id: 5 } });
-      expect((await run(["update", "5", "--file", file(body)])).cobro).toBe("updated 5");
-      expect(calls.map((call) => call.method)).toEqual(["GET", "PUT"]);
-      expect(calls[1]?.body).toEqual(body);
-    },
-  );
+  test("update sends only the supplied fields when imputaciones is non-empty", async () => {
+    loggedIn();
+    const body = { imputaciones: [{ fv: 12 }] };
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { id: 5 } });
+    expect((await run(["update", "5", "--file", file(body)])).cobro).toBe("updated 5");
+    expect(calls.map((call) => call.method)).toEqual(["GET", "PUT"]);
+    expect(calls[1]?.body).toEqual(body);
+  });
 
   test("update validates, and --dry-run sends nothing", async () => {
     const calls = mockApi({});
     await expectAxiError(run(["update", "5", "--file", file({ ...COBRO, fecha: "" })]), "VALIDATION_ERROR", "fecha");
     await expectAxiError(
-      run(["update", "5", "--file", file({ idcomprobante: 123 }), "--dry-run"]),
+      run(["update", "5", "--file", file({ ...COBRO, idcomprobante: 123 }), "--dry-run"]),
       "VALIDATION_ERROR",
       "idcomprobante is only supported on create",
     );
     await expectAxiError(
-      run(["update", "5", "--file", file({ referencia: "ref" })]),
+      run(["update", "5", "--file", file({ ...COBRO, referencia: "ref" })]),
       "VALIDATION_ERROR",
       "referencia is not supported",
     );
