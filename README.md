@@ -183,7 +183,7 @@ sosc-axi tipos creditofiscal bienes
 
 Searches drop accents: the API finds nothing when the text has them. Without the search text, both list everything.
 
-Without `--tipo`, `clientes` also reads both side lists in full to label rows, so it makes extra API calls. Above 25,000 rows per side it fails with `API_ERROR`; pass `--tipo` then.
+Without `--tipo`, `clientes` also reads both side lists in full to label rows, so it makes extra API calls. Above 2,500 rows per side it fails with `API_ERROR`; pass `--tipo` then.
 
 ## API spec
 

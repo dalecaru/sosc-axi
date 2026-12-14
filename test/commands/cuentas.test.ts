@@ -49,10 +49,13 @@ test("empty chart", async () => {
 
 test("warns when the API returns 500 rows, even if filtering removes them", async () => {
   loggedIn();
-  const items = Array.from({ length: 500 }, (_, id) => ({ id, arbol: "01.01", cuenta: "Caja", rubro: "Fondos" }));
+  const items = [
+    { id: null, rubro: "01.01." },
+    ...Array.from({ length: 499 }, (_, id) => ({ id, arbol: "01.01", cuenta: "Caja", rubro: "Fondos" })),
+  ];
   mockApi({ "GET /cuentacontable/listado": { items } });
   const help = ["The API returned 500 rows; the list may be truncated"];
-  expect(await cuentas.run(["Caja"], undefined)).toMatchObject({ count: "500 cuentas", help });
+  expect(await cuentas.run(["Caja"], undefined)).toMatchObject({ count: "499 cuentas", help });
   expect(await cuentas.run(["nada"], undefined)).toEqual({ cuentas: "0 cuentas matching nada", help });
 });
 
