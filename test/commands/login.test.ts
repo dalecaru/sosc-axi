@@ -71,6 +71,18 @@ describe("tty", () => {
     expect(await answer).toBe("secret");
     expect(write.mock.calls.map((c) => String(c[0])).join("")).toBe("Password: \n");
   });
+
+  test("Ctrl+C at the hidden prompt exits 130", async () => {
+    spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exit = spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    const input = new PassThrough();
+    const answer = tty.ask("Password: ", true, input);
+    input.write("\x03");
+    input.end("x\n");
+    await answer;
+    expect(exit).toHaveBeenCalledWith(130);
+    exit.mockRestore();
+  });
 });
 
 describe("login", () => {
