@@ -107,14 +107,15 @@ async function create(args: string[]) {
     token: jwtc,
     usuario,
   });
+  const as = values.usuario ? ` --usuario ${values.usuario}` : "";
   return {
     venta: `created ${id}${values.cae ? ", CAE requested" : " without CAE"}`,
     id,
     uniqueid: body.uniqueid,
     help: [
-      `Run \`sosc-axi ventas cae ${id}\` to check the CAE`,
-      `Run \`sosc-axi ventas pdf ${id}\` to download the PDF`,
-      `Run \`sosc-axi ventas email ${id}\` to email it to the cliente`,
+      `Run \`sosc-axi ventas cae ${id}${as}\` to check the CAE`,
+      `Run \`sosc-axi ventas pdf ${id}${as}\` to download the PDF`,
+      `Run \`sosc-axi ventas email ${id}${as}\` to email it to the cliente`,
     ],
   };
 }
@@ -123,18 +124,24 @@ async function cae(args: string[]) {
   const { values, positionals } = parse("ventas cae", args, { usuario: { type: "string" } }, 1);
   const id = ventaId(positionals[0], "cae");
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  const res = await api<unknown>(`/cae/status/${id}`, { token: jwtc, usuario });
+  const o = await api<Record<string, unknown> | null>(`/cae/status/${id}`, { token: jwtc, usuario });
+  const as = values.usuario ? ` --usuario ${values.usuario}` : "";
   // CaeGet: { obtenido, cae, cae_obtener, cae_error }; the vencimiento only lives in /venta/detalle.
-  const o = ((Array.isArray(res) ? res[0] : res) ?? {}) as Record<string, unknown>;
-  const cae = scalar(o.cae);
+  if (typeof o?.obtenido !== "boolean") {
+    throw new AxiError(`SOS Contador returned no CAE status for venta ${id}`, "API_ERROR", [
+      `Run \`sosc-axi ventas view ${id}${as}\` to check the venta exists`,
+    ]);
+  }
+  const cae = typeof o.cae === "string" ? o.cae.trim() : "";
   const error = str(o.cae_error);
-  if (o.obtenido === true && cae) {
+  if (o.obtenido && cae) {
     const d = await api<{ cabecera?: { caevencimiento?: unknown } }>(`/venta/detalle/${id}`, { token: jwtc, usuario });
-    const vencimiento = str(d?.cabecera?.caevencimiento).slice(0, 10);
-    return { id, status: "authorized", cae, ...(vencimiento ? { vencimiento } : {}) };
+    const vencimiento = str(d?.cabecera?.caevencimiento).slice(0, 10) || "unavailable";
+    return { id, status: "authorized", cae, vencimiento };
   }
   if (error) return { id, status: "rejected", error };
-  if (o.cae_obtener) return { id, status: "pending", help: [`Run \`sosc-axi ventas cae ${id}\` again in a moment`] };
+  if (o.cae_obtener)
+    return { id, status: "pending", help: [`Run \`sosc-axi ventas cae ${id}${as}\` again in a moment`] };
   return { id, status: "not requested" };
 }
 
