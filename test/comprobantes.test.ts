@@ -512,4 +512,16 @@ describe("asientoProblems and asientoBody", () => {
     });
     expect(asientoProblems(out)).toEqual([]);
   });
+
+  test("refuses a detalle with sub-cent amounts", () => {
+    expect(() =>
+      asientoBody({
+        imputaciones: [
+          { idcuenta: 310, cuenta: "Caja", montodebe: 14519999.9977, montohaber: 0 },
+          { idcuenta: 301, montodebe: 0, montohaber: "0.0001" },
+          { idcuenta: 302, montodebe: 0, montohaber: 14519999.99 },
+        ],
+      }),
+    ).toThrow("amounts with more than 2 decimals: imputaciones[0] (Caja) 14519999.9977; imputaciones[1] (301) 0.0001");
+  });
 });
