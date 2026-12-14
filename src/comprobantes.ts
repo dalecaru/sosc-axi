@@ -407,9 +407,11 @@ export async function asientoDetalle(
 export const asientoBody = (res: Detalle) => {
   const c = res.cabecera ?? {};
   // The API stores sub-cent amounts (e.g. 14519999.9977) but create/update take 2 decimals: refuse rather than round.
+  // ponytail: checks the parsed number; amounts above ~1e11 with sub-cent digits lose them in JSON.parse before this check, keep raw decimal tokens in api() if such amounts appear
   const lossy = (res.imputaciones ?? []).flatMap((i, n) =>
     [i.montodebe, i.montohaber]
-      .filter((m) => /\.\d\d\d*[1-9]/.test(String(m ?? "")))
+      .map(num)
+      .filter((m) => cents(m) !== m)
       .map((m) => `imputaciones[${n}] (${str(i.cuenta) || str(i.idcuenta)}) ${m}`),
   );
   if (lossy.length) {

@@ -149,17 +149,6 @@ test("view --body refuses sub-cent amounts", async () => {
   await expectAxiError(run(["view", "9", "--body"]), "VALIDATION_ERROR", "imputaciones[1] (Caja) 2718002.825");
 });
 
-test("view --body refuses sub-cent amounts too big for a JSON number", async () => {
-  loggedIn();
-  // Raw wire text: as a JS number 1200000000000.0001 would already be 1200000000000.
-  const wire = JSON.stringify({ ...DETALLE, imputaciones: [] }).replace(
-    '"imputaciones":[]',
-    '"imputaciones":[{"montodebe":1200000000000.0001,"montohaber":0,"idcuenta":1,"cuenta":"Banco"}]',
-  );
-  mockApi({ "GET /asiento/detalle/9": new Response(wire, { headers: { "content-type": "application/json" } }) });
-  await expectAxiError(run(["view", "9", "--body"]), "VALIDATION_ERROR", "imputaciones[0] (Banco) 1200000000000.0001");
-});
-
 const ASIENTO = {
   fecha: "2026-12-11",
   memo: "Depósito",

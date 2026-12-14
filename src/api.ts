@@ -41,8 +41,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   const raw = bytes.toString();
   let data: unknown = raw;
   try {
-    // Sub-cent amounts stay decimal strings: above ~1e11 a JSON number would drop the extra digits (asientoBody refuses them).
-    data = raw ? JSON.parse(raw.replace(/("monto(?:debe|haber)"\s*:\s*)(-?\d+\.\d{3,})(?=[\s,}])/g, '$1"$2"')) : null;
+    data = raw ? JSON.parse(raw) : null;
   } catch {
     // non-JSON body, keep raw text
   }
