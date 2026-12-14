@@ -1,15 +1,23 @@
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { activeCuit, cuitRows, fetchCuitToken, findCuits, resolveAccount } from "../auth.ts";
+import {
+  activeCuit,
+  allDisabledHint,
+  cuitRows,
+  fetchCuitToken,
+  findCuits,
+  resolveAccount,
+  saveDisabled,
+} from "../auth.ts";
 import { str } from "../comprobantes.ts";
-import { type Cuit, loadStore, saveStore, tokenStatus } from "../store.ts";
+import { type Account, type Cuit, loadStore, saveStore, tokenStatus } from "../store.ts";
 import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi cuits [--usuario <email>] | sosc-axi cuits use <cuit> [--usuario <email>]
        sosc-axi cuits sct|ccma [--usuario <email>]
-Lists the CUITs (own or shared) the account can access, or selects the active one
-and fetches its credentials. \`sct\` shows the AFIP Sistema de Cuentas Tributarias debt
+Lists the CUITs linked to the account, including disabled CUITs. \`use\` selects
+an enabled CUIT and fetches its credentials. \`sct\` shows the AFIP Sistema de Cuentas Tributarias debt
 summary of the active CUIT, \`ccma\` its monotributo/autónomos cuenta corriente summary.
 examples:
   sosc-axi cuits
@@ -18,6 +26,15 @@ examples:
   sosc-axi cuits sct
 `;
 
+/** Replaces the cached CUITs with the API list in memory, keeping tokens; only disables are saved here. */
+async function refreshCuits(usuario: string, account: Account): Promise<Cuit[]> {
+  const listed = findCuits(await api("/cuit/listado", { token: account.jwt, usuario }));
+  saveDisabled(usuario, account, listed);
+  for (const c of listed) c.jwtc = account.cuits.find((old) => old.id === c.id)?.jwtc;
+  account.cuits = listed;
+  return listed;
+}
+
 async function run(args: string[]) {
   if (args[0] === "use") return use(args.slice(1));
   if (args[0] === "sct" || args[0] === "ccma") return summary(args[0], args.slice(1));
@@ -25,9 +42,7 @@ async function run(args: string[]) {
   const { values } = parse("cuits", args, { usuario: { type: "string" } });
   const store = loadStore();
   const [usuario, account] = resolveAccount(store, values.usuario);
-  const listed = findCuits(await api("/cuit/listado", { token: account.jwt, usuario }));
-  // keep cached per-CUIT tokens for entries that still exist
-  account.cuits = listed.map((c) => ({ ...c, jwtc: account.cuits.find((o) => o.id === c.id)?.jwtc }));
+  const listed = await refreshCuits(usuario, account);
   saveStore(store);
 
   if (!listed.length) return { cuits: `0 CUITs available for ${usuario}` };
@@ -35,7 +50,11 @@ async function run(args: string[]) {
     usuario,
     count: `${listed.length} CUITs`,
     cuits: cuitRows(listed, account.cuit),
-    help: ["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"],
+    help: [
+      listed.every((c) => c.habilitado === 0)
+        ? allDisabledHint
+        : "Run `sosc-axi cuits use <cuit>` to select the CUIT to work with",
+    ],
   };
 }
 
@@ -49,14 +68,16 @@ async function use(args: string[]) {
   const [usuario, account] = resolveAccount(store, values.usuario);
   const match = (list: Cuit[]) => list.find((c) => c.cuit === wanted);
 
-  let cuit = match(account.cuits);
-  if (!cuit) {
-    account.cuits = findCuits(await api("/cuit/listado", { token: account.jwt, usuario }));
-    cuit = match(account.cuits);
-  }
+  const cuit = match(account.cuits) ?? match(await refreshCuits(usuario, account));
   if (!cuit) {
     throw new AxiError(`CUIT ${wanted} is not available for ${usuario}`, "NOT_FOUND", [
       "Run `sosc-axi cuits` to list the CUITs this account can use",
+    ]);
+  }
+
+  if (cuit.habilitado === 0) {
+    throw new AxiError(`CUIT ${wanted} is disabled for ${usuario}`, "VALIDATION_ERROR", [
+      "Run `sosc-axi cuits` to list the CUITs and select one that is not disabled",
     ]);
   }
 

@@ -3,8 +3,8 @@ import { Writable } from "node:stream";
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { cuitRows, findCuits, loginHint, token } from "../auth.ts";
-import { type Account, loadStore, saveStore, tokenStatus } from "../store.ts";
+import { allDisabledHint, cuitRows, findCuits, loginHint, token } from "../auth.ts";
+import { type Account, type Cuit, loadStore, saveStore, tokenStatus } from "../store.ts";
 import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi login [--usuario <email>] [--password-stdin]
@@ -66,9 +66,18 @@ async function run(args: string[]) {
   const cuits = listed.length ? listed : findCuits(res);
 
   const store = loadStore();
-  const prev = store.accounts[usuario];
-  const keep = prev?.cuit && cuits.some((c) => c.id === prev.cuit) ? prev.cuit : undefined;
-  const account: Account = { jwt, cuits, cuit: keep ?? (cuits.length === 1 ? cuits[0]!.id : undefined) };
+  const previousId = store.accounts[usuario]?.cuit;
+  let kept: Cuit | undefined;
+  let available = 0;
+  let candidate: Cuit | undefined;
+  for (const cuit of cuits) {
+    if (cuit.habilitado === 0) continue;
+    available++;
+    candidate = cuit;
+    if (cuit.id === previousId) kept = cuit;
+  }
+  const active = kept ?? (available === 1 ? candidate : undefined);
+  const account: Account = { jwt, cuits, cuit: active?.id };
   store.accounts[usuario] = account;
   store.default = usuario;
   saveStore(store);
@@ -76,13 +85,17 @@ async function run(args: string[]) {
   return {
     login: `${usuario} logged in (default account)`,
     session: tokenStatus(jwt),
-    count: `${cuits.length} CUITs available`,
+    count: `${available} CUITs available`,
     cuits: cuitRows(cuits, account.cuit),
-    help: account.cuit
-      ? [`Active CUIT: ${cuits.find((c) => c.id === account.cuit)!.cuit}. Run \`sosc-axi cuits use <cuit>\` to switch`]
-      : cuits.length
+    help: active
+      ? [`Active CUIT: ${active.cuit}. Run \`sosc-axi cuits use <cuit>\` to switch`]
+      : available
         ? ["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"]
-        : ["This user has no CUITs yet. Add one in SOS Contador, then run `sosc-axi cuits`"],
+        : [
+            cuits.length
+              ? allDisabledHint
+              : "This user has no CUITs yet. Add one in SOS Contador, then run `sosc-axi cuits`",
+          ],
   };
 }
 

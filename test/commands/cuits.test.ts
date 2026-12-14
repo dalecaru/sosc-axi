@@ -43,8 +43,8 @@ describe("list", () => {
     expect(calls).toEqual([{ method: "GET", path: "/cuit/listado", auth: `Bearer ${JWT}`, body: undefined }]);
     expect(out.count).toBe("2 CUITs");
     expect(out.cuits).toEqual([
-      { cuit: "20123456789", nombre: "Ana Perez", active: "*" },
-      { cuit: "30712345671", nombre: "Estudio SRL", active: "" },
+      { cuit: "20123456789", nombre: "Ana Perez", active: "*", status: "" },
+      { cuit: "30712345671", nombre: "Estudio SRL", active: "", status: "" },
     ]);
     expect(out.help).toEqual(["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"]);
     expect(loadStore().accounts["ana@x.com"]!.cuits).toEqual([
@@ -55,6 +55,39 @@ describe("list", () => {
 
   test("rejects unknown flags", async () => {
     await expectAxiError(cuits.run(["--x"], undefined), "VALIDATION_ERROR", "unknown flag --x for `cuits`");
+  });
+
+  test("lists a disabled CUIT, clears its active selection and refuses to reselect it from cache", async () => {
+    loggedIn({ cuit: "11" });
+    const calls = mockApi({
+      "GET /cuit/listado": { items: LISTADO.items.map((c) => ({ ...c, habilitado: c.id === 11 ? 0 : 1 })) },
+    });
+
+    const out = (await cuits.run([], undefined)) as Record<string, unknown>;
+
+    expect(out.cuits).toEqual([
+      { cuit: "20123456789", nombre: "Ana Perez", active: "", status: "disabled" },
+      { cuit: "30712345671", nombre: "Estudio SRL", active: "", status: "" },
+    ]);
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBeUndefined();
+    expect(account.cuits[0]).toEqual({ id: "11", cuit: "20123456789", nombre: "Ana Perez", habilitado: 0 });
+
+    await expectAxiError(
+      cuits.run(["use", "20123456789"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT 20123456789 is disabled for ana@x.com",
+    );
+    expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
+  });
+
+  test("tells the caller to fix CUIT status in SOS Contador when every CUIT is disabled", async () => {
+    loggedIn();
+    mockApi({ "GET /cuit/listado": { items: LISTADO.items.map((c) => ({ ...c, habilitado: 0 })) } });
+    const out = (await cuits.run([], undefined)) as Record<string, unknown>;
+    expect(out.help).toEqual([
+      "All linked CUITs are disabled. Check their status in SOS Contador, then run `sosc-axi cuits`",
+    ]);
   });
 
   test("--usuario lists another account", async () => {
@@ -101,6 +134,74 @@ describe("use", () => {
       ["/cuit/listado", `Bearer ${JWT}`],
       ["/cuit/credentials/11", `Bearer ${JWT}`],
     ]);
+  });
+
+  test("refuses a disabled CUIT found on refresh without replacing the active CUIT", async () => {
+    loggedIn({ cuit: "11" });
+    const calls = mockApi({
+      "GET /cuit/listado": { items: [LISTADO.items[0], { ...LISTADO.items[1], habilitado: 0 }] },
+    });
+
+    await expectAxiError(
+      cuits.run(["use", "30712345671"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT 30712345671 is disabled for ana@x.com",
+    );
+    expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
+    expect(loadStore().accounts["ana@x.com"]!.cuit).toBe("11");
+  });
+
+  test("a refresh that finds the active CUIT disabled clears it even when the selection fails", async () => {
+    loggedIn({ cuit: "11" });
+    const calls = mockApi({ "GET /cuit/listado": { items: LISTADO.items.map((c) => ({ ...c, habilitado: 0 })) } });
+
+    await expectAxiError(
+      cuits.run(["use", "30712345671"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT 30712345671 is disabled for ana@x.com",
+    );
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBeUndefined();
+    expect(account.cuits[0]!.jwtc).toBeUndefined();
+
+    await expectAxiError(
+      cuits.run(["use", "20123456789"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT 20123456789 is disabled for ana@x.com",
+    );
+    expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
+  });
+
+  test("a failed selection keeps the cached CUITs and active session", async () => {
+    loggedIn({ cuit: "11" });
+    mockApi({ "GET /cuit/listado": { items: [] } });
+    await expectAxiError(cuits.run(["use", "27999999999"], undefined), "NOT_FOUND");
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBe("11");
+    expect(account.cuits).toEqual([{ id: "11", cuit: "20123456789", nombre: "Ana Perez", jwtc: "cached" }]);
+  });
+
+  test("a refresh does not restore an account logged out meanwhile", async () => {
+    loggedIn({ cuit: "11" });
+    mockApi({
+      "GET /cuit/listado": () => {
+        const store = loadStore();
+        delete store.accounts["ana@x.com"];
+        seed(store);
+        return { items: LISTADO.items.map((c) => ({ ...c, habilitado: 0 })) };
+      },
+    });
+    await expectAxiError(cuits.run(["use", "30712345671"], undefined), "VALIDATION_ERROR", "is disabled");
+    expect(loadStore().accounts["ana@x.com"]).toBeUndefined();
+  });
+
+  test("a refresh on cache miss keeps the tokens of other enabled CUITs", async () => {
+    loggedIn({ cuit: "11" });
+    mockApi({ "GET /cuit/listado": LISTADO, "GET /cuit/credentials/22": { jwt: "jwtc-22" } });
+    await cuits.run(["use", "30712345671"], undefined);
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBe("22");
+    expect(account.cuits.map((c) => c.jwtc)).toEqual(["cached", "jwtc-22"]);
   });
 
   test("--usuario selects for another account, CUIT without a name", async () => {

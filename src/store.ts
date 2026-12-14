@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export type Cuit = { id: string; cuit: string; nombre?: string; jwtc?: string };
+export type Cuit = { id: string; cuit: string; nombre?: string; habilitado?: number; jwtc?: string };
 export type Account = { jwt: string; cuits: Cuit[]; cuit?: string };
 export type Store = { default?: string; accounts: Record<string, Account> };
 

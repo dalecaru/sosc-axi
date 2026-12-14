@@ -71,6 +71,18 @@ describe("tty", () => {
     expect(await answer).toBe("secret");
     expect(write.mock.calls.map((c) => String(c[0])).join("")).toBe("Password: \n");
   });
+
+  test("Ctrl+C at the hidden prompt exits 130", async () => {
+    spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exit = spyOn(process, "exit").mockImplementation((() => undefined) as never);
+    const input = new PassThrough();
+    const answer = tty.ask("Password: ", true, input);
+    input.write("\x03");
+    input.end("x\n");
+    await answer;
+    expect(exit).toHaveBeenCalledWith(130);
+    exit.mockRestore();
+  });
 });
 
 describe("login", () => {
@@ -89,8 +101,8 @@ describe("login", () => {
     expect(out.count).toBe("2 CUITs available");
     expect(out.help).toEqual(["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"]);
     expect(out.cuits).toEqual([
-      { cuit: "20123456789", nombre: "Ana Perez", active: "" },
-      { cuit: "30712345671", nombre: "Estudio SRL", active: "" },
+      { cuit: "20123456789", nombre: "Ana Perez", active: "", status: "" },
+      { cuit: "30712345671", nombre: "Estudio SRL", active: "", status: "" },
     ]);
     const store = loadStore();
     expect(store.default).toBe("ana@x.com");
@@ -142,6 +154,35 @@ describe("login", () => {
     const out = (await login.run(["--usuario", "ana@x.com"], undefined)) as { help: string[] };
     expect(loadStore().accounts["ana@x.com"]!.cuit).toBe("11");
     expect(out.help[0]).toContain("Active CUIT: 20123456789");
+  });
+
+  test("does not auto-select the sole CUIT when it is disabled", async () => {
+    terminal("secret");
+    ok({ items: [{ ...CUITS.items[0], habilitado: 0 }] });
+
+    const out = (await login.run(["--usuario", "ana@x.com"], undefined)) as Record<string, unknown>;
+
+    expect(out.count).toBe("0 CUITs available");
+    expect(out.cuits).toEqual([{ cuit: "20123456789", nombre: "Ana Perez", active: "", status: "disabled" }]);
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBeUndefined();
+    expect(account.cuits[0]!.habilitado).toBe(0);
+  });
+
+  test("re-login replaces a disabled selection with the only enabled CUIT", async () => {
+    terminal("secret");
+    seed({ accounts: { "ana@x.com": { jwt: "old", cuits: [], cuit: "11" } } });
+    ok({
+      items: [
+        { ...CUITS.items[0], habilitado: 0 },
+        { ...CUITS.items[1], habilitado: 1 },
+      ],
+    });
+
+    const out = (await login.run(["--usuario", "ana@x.com"], undefined)) as { help: string[] };
+
+    expect(loadStore().accounts["ana@x.com"]!.cuit).toBe("22");
+    expect(out.help[0]).toContain("Active CUIT: 30712345671");
   });
 
   test("re-login keeps the previously active CUIT", async () => {
