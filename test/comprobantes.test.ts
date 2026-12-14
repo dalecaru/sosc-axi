@@ -443,7 +443,7 @@ describe("write plumbing", () => {
       [{ id: -4 }, /duplicate tipo/],
       [{ id: -14, error: "Error: idcomprobante inválido" }, /idcomprobante is invalid/],
       [{ id: "-9" }, /unknown reason/],
-      [{ id: -9, error: "Error: fecha anterior al corte" }, /\(id -9\): fecha anterior al corte/],
+      [{ id: -9, error: "Error: fecha anterior al corte" }, /\(id -9\): unknown reason$/],
     ] as const) {
       mockApi({ "PUT /asiento": res });
       const e = await expectAxiError(create({ uniqueid: "u-1" }), "API_ERROR", msg);
@@ -454,7 +454,7 @@ describe("write plumbing", () => {
   });
 
   test("writeComprobante succeeds only on a positive id", async () => {
-    const write = () => writeComprobante("/asiento/5", { method: "DELETE", token: "t" }, "check it");
+    const write = () => writeComprobante("/asiento/5", { method: "DELETE", token: "t" });
     mockApi({ "DELETE /asiento/5": { id: 5 } });
     expect(await write()).toBeUndefined();
     for (const [res, msg] of [
@@ -465,12 +465,17 @@ describe("write plumbing", () => {
     ] as const) {
       mockApi({ "DELETE /asiento/5": res });
       const e = await expectAxiError(write(), "API_ERROR", msg);
-      expect(e.suggestions).toEqual(res?.id === -14 ? [] : ["check it"]);
+      expect(e.suggestions).toEqual(res?.id === -14 ? [] : ["Check it in the same CUIT before retrying"]);
     }
     mockApi({ "DELETE /asiento/5": { error: "Error: tiene CAE" } });
     await expectAxiError(write(), "API_ERROR", "tiene CAE");
     mockApi({ "DELETE /asiento/5": new Response(JSON.stringify({ id: -1 }), { status: 401 }) });
     await expectAxiError(write(), "AUTH_REQUIRED");
+    mockApi({
+      "DELETE /asiento/5": new Response(JSON.stringify({ id: -1, error: "Error: Timeout" }), { status: 504 }),
+    });
+    const t = await expectAxiError(write(), "API_ERROR", "SOS Contador: Timeout");
+    expect(t.suggestions).toEqual(["The change may have gone through: check it before retrying"]);
   });
 
   test("validCuit checks the AFIP check digit; nonFinite finds nested Infinity", () => {

@@ -191,11 +191,7 @@ async function update(args: string[]) {
       "Create a new one: `sosc-axi asientos create --file asiento.json`",
     ]);
   }
-  await writeComprobante(
-    `/asiento/${id}`,
-    { method: "PUT", token: jwtc, usuario, body },
-    `Run \`sosc-axi asientos view ${id}\` to check it`,
-  );
+  await writeComprobante(`/asiento/${id}`, { method: "PUT", token: jwtc, usuario, body });
   return { asiento: `updated ${id}`, help: [`Run \`sosc-axi asientos view ${id}\` to check it`] };
 }
 
@@ -215,11 +211,7 @@ async function remove(args: string[]) {
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await manual(id, jwtc, usuario)) return { asiento: `${id} already deleted (no-op)` };
-  await writeComprobante(
-    `/asiento/${id}`,
-    { method: "DELETE", token: jwtc, usuario },
-    `Run \`sosc-axi asientos view ${id}\` to check it`,
-  );
+  await writeComprobante(`/asiento/${id}`, { method: "DELETE", token: jwtc, usuario });
   return { asiento: `deleted ${id}` };
 }
 

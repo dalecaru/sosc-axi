@@ -186,11 +186,7 @@ export function cobropago(command: Kind) {
         `Create a new one: \`sosc-axi ${command} create --file ${noun}.json\``,
       ]);
     }
-    await writeComprobante(
-      `${path}/${id}`,
-      { method: "PUT", token: jwtc, usuario, body },
-      `Run \`sosc-axi ${command} view ${id}\` to check it`,
-    );
+    await writeComprobante(`${path}/${id}`, { method: "PUT", token: jwtc, usuario, body });
     return { [noun]: `updated ${id}`, help: [`Run \`sosc-axi ${command} view ${id}\` to check it`] };
   }
 
@@ -210,11 +206,7 @@ export function cobropago(command: Kind) {
     }
     const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
     if (await guard(id, jwtc, usuario)) return { [noun]: `${id} already deleted (no-op)` };
-    await writeComprobante(
-      `${path}/${id}`,
-      { method: "DELETE", token: jwtc, usuario },
-      `Run \`sosc-axi ${command} view ${id}\` to check it`,
-    );
+    await writeComprobante(`${path}/${id}`, { method: "DELETE", token: jwtc, usuario });
     return { [noun]: `deleted ${id}` };
   }
 

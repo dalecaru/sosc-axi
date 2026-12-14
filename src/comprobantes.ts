@@ -340,24 +340,25 @@ const REJECTIONS: Record<string, string> = {
   "-14": "idcomprobante is invalid",
 };
 
+const positiveId = (v: unknown) => /^[1-9]\d*$/.test(scalar(v));
 const negativeId = (res: unknown): res is Record<string, unknown> => isObject(res) && /^-\d+$/.test(scalar(res.id));
 
 /** Writes answer HTTP 200 with a negative `id` (ResultadoId) when rejected: throw a definite API_ERROR, no retry hint. */
 function rejectNegativeId(res: unknown, what: string) {
   if (!negativeId(res)) return;
   const id = scalar(res.id);
-  const reason =
-    REJECTIONS[id] ?? (typeof res.error === "string" ? res.error.replace(/^error:\s*/i, "") : "unknown reason");
-  throw new AxiError(`${what} rejected by the API (id ${id}): ${reason}`, "API_ERROR");
+  throw new AxiError(`${what} rejected by the API (id ${id}): ${REJECTIONS[id] ?? "unknown reason"}`, "API_ERROR");
 }
 
 /** `PUT`/`DELETE {path}/{id}`: succeeds only when the API answers a positive `id` (ResultadoId). */
-export async function writeComprobante(path: string, opts: RequestOptions, check: string) {
+export async function writeComprobante(path: string, opts: RequestOptions) {
   const what = `${opts.method} ${path}`;
   const res = await api(path, { ...opts, accept: negativeId });
   rejectNegativeId(res, what);
-  if (!/^[1-9]\d*$/.test(isObject(res) ? scalar(res.id) : "")) {
-    throw new AxiError(`${what} answered without an id: it may or may not have gone through`, "API_ERROR", [check]);
+  if (!positiveId(isObject(res) ? res.id : undefined)) {
+    throw new AxiError(`${what} answered without an id: it may or may not have gone through`, "API_ERROR", [
+      "Check it in the same CUIT before retrying",
+    ]);
   }
 }
 
@@ -399,7 +400,7 @@ export async function createComprobante(opts: {
     throw new AxiError(e.message, e.code, ambiguous ? [opts.check] : [...e.suggestions, ...retry]);
   }
   rejectNegativeId(res, `PUT ${path}`);
-  const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^[1-9]\d*$/.test(v));
+  const id = opts.idKeys.map((k) => scalar(res[k])).find(positiveId);
   if (!id) {
     throw new AxiError(
       `PUT ${path} answered without a ${noun} id: the ${noun} may or may not have been created`,

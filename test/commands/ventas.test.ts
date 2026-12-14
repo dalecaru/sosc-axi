@@ -554,7 +554,7 @@ describe("update, delete, archive", () => {
     await expectAxiError(run(["delete", "5", "--yes"]), "API_ERROR", /idcomprobante is invalid/);
     mockApi({ "PUT /venta/5": { ok: true }, "DELETE /venta/5": { id: 0 } });
     const e = await expectAxiError(run(["update", "5", "--file", file(VENTA)]), "API_ERROR", "answered without an id");
-    expect(e.suggestions).toEqual(["Run `sosc-axi ventas view 5` to check it"]);
+    expect(e.suggestions).toEqual(["Check it in the same CUIT before retrying"]);
     await expectAxiError(run(["delete", "5", "--yes"]), "API_ERROR", "answered without an id");
   });
 

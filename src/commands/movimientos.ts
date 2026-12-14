@@ -212,11 +212,7 @@ async function update(args: string[]) {
       "Create a new one: `sosc-axi movimientos create --file movimiento.json`",
     ]);
   }
-  await writeComprobante(
-    `/movimiento/${id}`,
-    { method: "PUT", token: jwtc, usuario, body },
-    `Run \`sosc-axi movimientos view ${id}\` to check it`,
-  );
+  await writeComprobante(`/movimiento/${id}`, { method: "PUT", token: jwtc, usuario, body });
   return { movimiento: `updated ${id}`, help: [`Run \`sosc-axi movimientos view ${id}\` to check it`] };
 }
 
@@ -236,11 +232,7 @@ async function remove(args: string[]) {
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await movimiento(id, jwtc, usuario)) return { movimiento: `${id} already deleted (no-op)` };
-  await writeComprobante(
-    `/movimiento/${id}`,
-    { method: "DELETE", token: jwtc, usuario },
-    `Run \`sosc-axi movimientos view ${id}\` to check it`,
-  );
+  await writeComprobante(`/movimiento/${id}`, { method: "DELETE", token: jwtc, usuario });
   return { movimiento: `deleted ${id}` };
 }
 
