@@ -334,6 +334,19 @@ export function readBody(file: string | undefined, noun: string, example: string
   return body;
 }
 
+const REJECTIONS: Record<string, string> = {
+  "-1": "uniqueid already exists, so it was already created",
+  "-4": "duplicate tipo, letra, punto de venta and número",
+  "-14": "idcomprobante is invalid",
+};
+
+/** PUT/DELETE answer HTTP 200 with a negative `id` (ResultadoId) when rejected: throw a definite API_ERROR, no retry hint. */
+export function rejectNegativeId(res: unknown, what: string) {
+  const id = isObject(res) ? scalar(res.id) : "";
+  if (!/^-\d+$/.test(id)) return;
+  throw new AxiError(`${what} rejected by the API (id ${id}): ${REJECTIONS[id] ?? "unknown reason"}`, "API_ERROR");
+}
+
 /**
  * `PUT {path}` without an id creates. No response schema is published, so the new id is read from `idKeys`.
  * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice; with
@@ -366,6 +379,7 @@ export async function createComprobante(opts: {
     const ambiguous = opts.uniqueid === false && e.code !== "AUTH_REQUIRED";
     throw new AxiError(e.message, e.code, ambiguous ? [opts.check] : [...e.suggestions, ...retry]);
   }
+  rejectNegativeId(res, `PUT ${path}`);
   const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
   if (!id) {
     throw new AxiError(

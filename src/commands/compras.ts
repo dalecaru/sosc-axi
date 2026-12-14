@@ -16,6 +16,7 @@ import {
   listado,
   num,
   readBody,
+  rejectNegativeId,
   scalar,
   str,
 } from "../comprobantes.ts";
@@ -199,7 +200,7 @@ async function update(args: string[]) {
       "Create a new one: `sosc-axi compras create --file compra.json`",
     ]);
   }
-  await api(`/compra/${id}`, { method: "PUT", token: jwtc, usuario, body });
+  rejectNegativeId(await api(`/compra/${id}`, { method: "PUT", token: jwtc, usuario, body }), `PUT /compra/${id}`);
   return { compra: `updated ${id}`, help: [`Run \`sosc-axi compras view ${id}\` to check it`] };
 }
 
@@ -219,7 +220,7 @@ async function remove(args: string[]) {
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await checkTipo({ id, ...TIPO }, jwtc, usuario)) return { compra: `${id} already deleted (no-op)` };
-  await api(`/compra/${id}`, { method: "DELETE", token: jwtc, usuario });
+  rejectNegativeId(await api(`/compra/${id}`, { method: "DELETE", token: jwtc, usuario }), `DELETE /compra/${id}`);
   return { compra: `deleted ${id}` };
 }
 

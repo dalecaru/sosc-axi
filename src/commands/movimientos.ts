@@ -15,6 +15,7 @@ import {
   oneOf,
   positive,
   readBody,
+  rejectNegativeId,
   str,
 } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
@@ -211,7 +212,10 @@ async function update(args: string[]) {
       "Create a new one: `sosc-axi movimientos create --file movimiento.json`",
     ]);
   }
-  await api(`/movimiento/${id}`, { method: "PUT", token: jwtc, usuario, body });
+  rejectNegativeId(
+    await api(`/movimiento/${id}`, { method: "PUT", token: jwtc, usuario, body }),
+    `PUT /movimiento/${id}`,
+  );
   return { movimiento: `updated ${id}`, help: [`Run \`sosc-axi movimientos view ${id}\` to check it`] };
 }
 
@@ -231,7 +235,10 @@ async function remove(args: string[]) {
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await movimiento(id, jwtc, usuario)) return { movimiento: `${id} already deleted (no-op)` };
-  await api(`/movimiento/${id}`, { method: "DELETE", token: jwtc, usuario });
+  rejectNegativeId(
+    await api(`/movimiento/${id}`, { method: "DELETE", token: jwtc, usuario }),
+    `DELETE /movimiento/${id}`,
+  );
   return { movimiento: `deleted ${id}` };
 }
 

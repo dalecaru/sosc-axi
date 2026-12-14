@@ -15,6 +15,7 @@ import {
   nonFinite,
   periodoFiscal,
   readBody,
+  rejectNegativeId,
   validCuit,
 } from "../src/comprobantes.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "./helpers.ts";
@@ -434,6 +435,23 @@ describe("write plumbing", () => {
     expect(e.suggestions).toEqual(["Run `sosc-axi asientos` to check"]);
     const u = await expectAxiError(create({ uniqueid: "u-1" }), "API_ERROR");
     expect(u.suggestions.join()).toContain('"uniqueid": "u-1" in the JSON so the asiento is not created twice');
+  });
+
+  test("createComprobante and rejectNegativeId turn negative ids into definite errors without retry hints", async () => {
+    for (const [id, msg] of [
+      [-1, /uniqueid already exists/],
+      [-4, /duplicate tipo/],
+      [-14, /idcomprobante is invalid/],
+      [-9, /unknown reason/],
+    ] as const) {
+      mockApi({ "PUT /asiento": { id } });
+      const e = await expectAxiError(create({ uniqueid: "u-1" }), "API_ERROR", msg);
+      expect(e.suggestions).toEqual([]);
+      expect(() => rejectNegativeId({ id: String(id) }, "DELETE /asiento/5")).toThrow(msg);
+    }
+    expect(rejectNegativeId({ id: 7 }, "x")).toBeUndefined();
+    expect(rejectNegativeId({ ok: true }, "x")).toBeUndefined();
+    expect(rejectNegativeId(undefined, "x")).toBeUndefined();
   });
 
   test("validCuit checks the AFIP check digit; nonFinite finds nested Infinity", () => {

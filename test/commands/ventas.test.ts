@@ -546,6 +546,13 @@ describe("update, delete, archive", () => {
     await expectAxiError(run(["archive", "5"]), "NOT_FOUND", "venta 5 not found");
   });
 
+  test("update and delete refuse a negative id answer", async () => {
+    loggedIn();
+    mockApi({ "PUT /venta/5": { id: -14 }, "DELETE /venta/5": { id: -14 } });
+    await expectAxiError(run(["update", "5", "--file", file(VENTA)]), "API_ERROR", /idcomprobante is invalid/);
+    await expectAxiError(run(["delete", "5", "--yes"]), "API_ERROR", /idcomprobante is invalid/);
+  });
+
   test("archive PUTs /venta/archivar", async () => {
     loggedIn();
     const calls = mockApi({ "PUT /venta/archivar/5": { archivado: true } });
