@@ -54,10 +54,11 @@ The API does not return fechaiva, so --body sets it to fecha: fix it if the comp
 JSON: fecha and fechaiva (AAAA-MM-DD), idclipro (\`sosc-axi clientes --tipo proveedor\`) or cuitclipro,
 fcncnd (F, C, D, R), letra (A, B, C, E, M, O), puntoventa, numero, idcuenta (main cuenta), idcentrocosto,
 idprovinciaiibb, memo, referencia, descuento, uniqueid, controlainconsistencia,
-imputaciones[] (cuid: cuenta id from \`sosc-axi cuentas\`, imputa[]: i concepto (neto, nogravado,
-percepcioniva, percepcioniibb, percepcionotra), a IVA rate, v amount, cuid). A row without its own cuid
+imputaciones[]: {cuid, imputa: [{i, a, v, cuid}]} or a single line object in imputa.
+Line fields: i concepto (neto, nogravado, percepcioniva, percepcioniibb, percepcionotra),
+a IVA rate, v amount, cuid (cuenta id from \`sosc-axi cuentas\`). A row without its own cuid
 is booked on the cuid of the first imputacion, so give each row the cuid of its cuenta.
-productos[] (id, u unit, fc quantity, fu unit price, fa IVA rate, cuid cuenta id)
+productos[] (id, u unit, fc quantity, fu unit price, fa IVA rate, optional cuid cuenta id)
 examples:
   sosc-axi compras
   sosc-axi compras --periodo mes_anterior

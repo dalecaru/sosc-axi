@@ -59,9 +59,15 @@ without --periodo, --modo or --cae.
 without a CAE; \`uniqueid\` (generated unless the JSON has one) keeps a retry from creating it twice.
 \`update\` replaces the venta with the whole JSON (\`view\` does not print it in this shape).
 \`delete\` removes the venta; SOS Contador decides whether one with a CAE can be deleted.
-JSON: idtipo_operacion, fecha, idclipro or cuitclipro, fcncnd (F, C, D), letra, puntoventa,
-numero, memo, referencia, descuento, uniqueid, imputaciones[] (i, a, v),
-productos[] (id, u unit, fc quantity, fu unit price, fa IVA rate)
+JSON: fecha, fechadesde/fechahasta (AAAA-MM-DD), idclipro or cuitclipro, idcuenta (main cuenta),
+idcentrocosto, idprovinciaiibb, fcncnd (F, C, D), letra (A, B, C, E, M, T, Z for tiques, O for otros),
+puntoventa, numero (0 = next number), numerohasta, moneda (ARS or USD), montotipocambio,
+memo, referencia, descuento, uniqueid.
+imputaciones[]: {cuid, imputa: [{i, a, v, cuid}]} or a single line object in imputa.
+Line fields: i concepto (neto, nogravado, exento, percepcioniva, percepcioniibb, percepcionotra),
+a IVA rate, v amount, optional cuid (defaults to the group's cuid, then idcuenta).
+productos[]: id, u unit, fc quantity, fu unit price, fa IVA rate, fi (neto, nogravado, exento),
+cuid cuenta id, idcentro cost center id, codact activity code.
 examples:
   sosc-axi ventas
   sosc-axi ventas --periodo mes_anterior --cae sincae

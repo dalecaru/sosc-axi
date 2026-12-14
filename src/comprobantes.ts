@@ -536,7 +536,7 @@ export async function checkTipo(
  * first one, so "NC" would be saved as "N". Compras also take letra O (otros) and punto de venta 0.
  */
 export const FACTURA = {
-  venta: { fcncnd: ["F", "C", "D"], letras: ["A", "B", "C", "E", "M"] },
+  venta: { fcncnd: ["F", "C", "D"], letras: ["A", "B", "C", "E", "M", "T", "Z", "O"] },
   compra: { fcncnd: ["F", "C", "D", "R"], letras: ["A", "B", "C", "E", "M", "O"] },
 };
 const ALICUOTAS = [0, 2.5, 5, 10.5, 21, 27];
@@ -587,39 +587,45 @@ export function facturaProblems(v: Record<string, unknown>, kind: "venta" | "com
     if (p.fa != null && !ALICUOTAS.includes(p.fa as number)) {
       out.push(`productos[${i}].fa must be one of ${ALICUOTAS.join(", ")}`);
     }
-    if (compra && !/^\d+$/.test(scalar(p.cuid)))
+    if (compra && p.cuid != null && !/^\d+$/.test(scalar(p.cuid))) {
       out.push(`productos[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    }
   });
   imputaciones.forEach((m, i) => {
     if (!isObject(m)) {
       out.push(`imputaciones[${i}] must be an object`);
       return;
     }
-    if (!compra) {
-      if (!isPositive(m.v)) out.push(`imputaciones[${i}].v must be a positive number`);
-      return;
+    const group = `imputaciones[${i}]`;
+    // Venta needs nested rows to actually book the amounts (#77); its group cuid can default to idcuenta.
+    if ((compra || m.cuid != null) && !/^\d+$/.test(scalar(m.cuid))) {
+      out.push(`${group}.cuid must be a cuenta id (sosc-axi cuentas)`);
     }
-    // A compra imputacion books its imputa rows (concepto i, alicuota a, amount v) on its cuenta (cuid); a row's
-    // own cuid overrides it. The API books rows without one on the first imputacion's cuid.
-    if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
-    if (m.memo != null && typeof m.memo !== "string") out.push(`imputaciones[${i}].memo must be a string`);
-    const rows = Array.isArray(m.imputa) ? (m.imputa as unknown[]) : [];
-    if (!rows.length) out.push(`imputaciones[${i}].imputa must be a non-empty array`);
-    rows.forEach((r, j) => {
-      const at = `imputaciones[${i}].imputa[${j}]`;
+    if (m.memo != null && typeof m.memo !== "string") out.push(`${group}.memo must be a string`);
+    const at = `${group}.imputa`;
+    const checkRow = (r: unknown, j?: number) => {
+      const row = j === undefined ? at : `${at}[${j}]`;
       if (!isObject(r)) {
-        out.push(`${at} must be an object`);
+        out.push(`${row} must be an object`);
         return;
       }
-      if (typeof r.i !== "string" || !r.i) out.push(`${at}.i must be a concepto (neto, nogravado, percepcioniva...)`);
-      if (r.cuid != null && !/^\d+$/.test(scalar(r.cuid)))
-        out.push(`${at}.cuid must be a cuenta id (sosc-axi cuentas)`);
-      if (r.a != null && !ALICUOTAS.includes(amount(r.a))) out.push(`${at}.a must be one of ${ALICUOTAS.join(", ")}`);
-      // Rounding rows can be negative (the API books -0.02 percepciones), so only 0 is refused.
-      const fv = Math.abs(amount(typeof r.v === "string" ? r.v.replace(/^-/, "") : r.v));
-      if (!(fv > 0)) out.push(`${at}.v must be a non-zero amount`);
-      else if (cents(fv) !== fv) out.push(`${at}.v must have at most 2 decimals`);
-    });
+      if (typeof r.i !== "string" || !r.i) out.push(`${row}.i must be a concepto (neto, nogravado, percepcioniva...)`);
+      if (r.cuid != null && !/^\d+$/.test(scalar(r.cuid))) {
+        out.push(`${row}.cuid must be a cuenta id (sosc-axi cuentas)`);
+      }
+      if (r.a != null && !ALICUOTAS.includes(amount(r.a))) out.push(`${row}.a must be one of ${ALICUOTAS.join(", ")}`);
+      if (compra) {
+        // Compra rounding rows can be negative (the API books -0.02 percepciones).
+        const fv = Math.abs(amount(typeof r.v === "string" ? r.v.replace(/^-/, "") : r.v));
+        if (!isPositive(fv)) out.push(`${row}.v must be a non-zero amount`);
+        else if (cents(fv) !== fv) out.push(`${row}.v must have at most 2 decimals`);
+      } else if (!isPositive(amount(r.v))) {
+        out.push(`${row}.v must be a positive number`);
+      }
+    };
+    if (Array.isArray(m.imputa) && m.imputa.length) m.imputa.forEach(checkRow);
+    else if (isObject(m.imputa)) checkRow(m.imputa);
+    else out.push(`${at} must be an object or a non-empty array`);
   });
   const huge = nonFinite(v);
   if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);

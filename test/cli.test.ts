@@ -160,7 +160,13 @@ test("cuentacorriente sends its filters in the query on Node", async () => {
 });
 
 test("ventas create reads the venta from stdin with --file -", async () => {
-  const venta = { cuitclipro: "50000000016", fcncnd: "F", letra: "C", puntoventa: 1, imputaciones: [{ v: 1 }] };
+  const venta = {
+    cuitclipro: "50000000016",
+    fcncnd: "F",
+    letra: "C",
+    puntoventa: 1,
+    imputaciones: [{ cuid: 420, imputa: [{ i: "neto", a: 21, v: 1000 }] }],
+  };
   const { out, code } = await run(["ventas", "create", "--file", "-", "--dry-run"], JSON.stringify(venta));
   expect(code).toBe(0);
   expect(out).toContain("PUT /venta (dry run, nothing sent)");
