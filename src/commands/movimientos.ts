@@ -178,16 +178,16 @@ async function create(args: string[]) {
   });
   const body = readMovimiento(values.file, "sosc-axi movimientos create --file movimiento.json --dry-run");
   if (values["dry-run"]) return { request: "PUT /movimiento (dry run, nothing sent)", body };
-  const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
+  const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const { id } = await createComprobante({
     path: "/movimiento",
     noun: "movimiento",
     body,
     idKeys: ["id"],
-    // Same account as the create, or the check lists another CUIT's books and a retry books it twice.
+    // Same account and CUIT as the create, or the check reads other books and a retry books it twice.
     check:
-      `Before retrying, check it was not created: \`sosc-axi movimientos --periodo <periodo of its fecha>` +
-      `${values.usuario ? ` --usuario ${values.usuario}` : ""}\`, or the web Movimiento de fondos screen if no --periodo covers its fecha`,
+      `Before retrying, check it was not created in CUIT ${cuit.cuit}: \`sosc-axi movimientos --periodo <periodo of its fecha>` +
+      `${values.usuario ? ` --usuario ${values.usuario}` : ""}\` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers its fecha`,
     uniqueid: false,
     token: jwtc,
     usuario,
