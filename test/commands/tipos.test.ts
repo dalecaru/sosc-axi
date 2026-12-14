@@ -7,7 +7,7 @@ useSandbox();
 const loggedIn = () =>
   seed({
     default: "ana@x.com",
-    accounts: { "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] } },
+    accounts: { "ana@x.com": { jwt: "u", cuits: [] } },
   });
 
 test("searches a modulo, name read from the field named after it", async () => {
@@ -21,12 +21,13 @@ test("searches a modulo, name read from the field named after it", async () => {
     count: "1 tipos",
     tipos: [{ id: "5", nombre: "Consumidor Final" }],
   });
-  expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.auth).toBe("Bearer u");
 });
 
 test("without busca lists the whole modulo", async () => {
   loggedIn();
-  mockApi({ "GET /tipo/listado/moneda/": { items: [{ id: 1, moneda: "ARS" }] } });
+  mockApi({ "GET /tipo/listado/moneda": { items: [{ id: 1, moneda: "ARS" }] } });
   expect(await tipos.run(["moneda"], undefined)).toEqual({ count: "1 tipos", tipos: [{ id: "1", nombre: "ARS" }] });
 });
 
@@ -64,7 +65,7 @@ test("strips accents from busca; a row without the modulo field has an empty nom
 
 test("an empty response body is no match", async () => {
   loggedIn();
-  mockApi({ "GET /tipo/listado/moneda/": new Response("") });
+  mockApi({ "GET /tipo/listado/moneda": new Response("") });
   expect(await tipos.run(["moneda"], undefined)).toEqual({ tipos: "0 tipos" });
 });
 

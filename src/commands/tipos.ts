@@ -1,7 +1,7 @@
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { activeCuit } from "../auth.ts";
+import { resolveAccount } from "../auth.ts";
 import { str } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
@@ -37,12 +37,10 @@ async function run(args: string[]) {
   const hint = [`modulos: ${MODULOS.join(", ")}`];
   if (!modulo) throw new AxiError("modulo is required", "VALIDATION_ERROR", hint);
   if (!MODULOS.includes(modulo)) throw new AxiError(`unknown modulo ${modulo}`, "VALIDATION_ERROR", hint);
-  const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
+  const [usuario, account] = resolveAccount(loadStore(), values.usuario);
   const term = busca.normalize("NFD").replace(/\p{M}/gu, "");
-  const res = await api<{ items?: Tipo[] }>(`/tipo/listado/${encodeURIComponent(modulo)}/${encodeURIComponent(term)}`, {
-    token: jwtc,
-    usuario,
-  });
+  const path = `/tipo/listado/${encodeURIComponent(modulo)}${term ? `/${encodeURIComponent(term)}` : ""}`;
+  const res = await api<{ items?: Tipo[] }>(path, { token: account.jwt, usuario });
   const items = res?.items ?? [];
   if (!items.length) return { tipos: "0 tipos" };
   // The name sits in a field named after the modulo, with its own casing (condicionIVA, listaPrecio).

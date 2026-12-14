@@ -7,7 +7,7 @@ useSandbox();
 const loggedIn = () =>
   seed({
     default: "ana@x.com",
-    accounts: { "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] } },
+    accounts: { "ana@x.com": { jwt: "u", cuits: [] } },
   });
 
 test("lists provincias", async () => {
@@ -27,7 +27,8 @@ test("lists provincias", async () => {
       { id: "1", provincia: "Córdoba" },
     ],
   });
-  expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.auth).toBe("Bearer u");
 });
 
 test("accepts a bare array", async () => {
