@@ -40,8 +40,8 @@ describe("findCuits", () => {
       cuits: [{ idcuit: 1, cuit: "20-12345678-9", razonsocial: " Ana " }],
       nested: {
         list: [
-          { id_cuit: 2, cuit: 30712345671, razon_social: " SRL " },
-          { id: 4, cuit: "1234-5678" },
+          { id_cuit: 2, cuit: 30712345671, razon_social: " SRL ", habilitado: 1 },
+          { id: 4, cuit: "1234-5678", habilitado: 0 },
           { id: 3, cuit: "27111111111" },
         ],
       },
@@ -49,8 +49,8 @@ describe("findCuits", () => {
     };
     expect(findCuits(payload)).toEqual([
       { id: "1", cuit: "20123456789", nombre: "later wins" },
-      { id: "2", cuit: "30712345671", nombre: "SRL" },
-      { id: "4", cuit: "12345678", nombre: undefined },
+      { id: "2", cuit: "30712345671", nombre: "SRL", habilitado: 1 },
+      { id: "4", cuit: "12345678", nombre: undefined, habilitado: 0 },
       { id: "3", cuit: "27111111111", nombre: undefined },
     ]);
   });
@@ -84,8 +84,8 @@ test("cuitRows marks the active CUIT", () => {
       "2",
     ),
   ).toEqual([
-    { cuit: "20123456789", nombre: "", active: "" },
-    { cuit: "30712345671", nombre: "SRL", active: "*" },
+    { cuit: "20123456789", nombre: "", active: "", status: "" },
+    { cuit: "30712345671", nombre: "SRL", active: "*", status: "" },
   ]);
 });
 

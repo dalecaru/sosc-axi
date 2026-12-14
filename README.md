@@ -27,7 +27,7 @@ Log in from your own terminal, not through an agent: `login` prompts for the use
 ```sh
 sosc-axi login                       # prompts for usuario and password
 sosc-axi status                      # check the session and active CUIT against the API
-sosc-axi cuits                       # CUITs the account can access
+sosc-axi cuits                       # linked CUITs, including disabled ones
 sosc-axi cuits use 20123456789       # select the working CUIT
 sosc-axi cuits sct                   # AFIP SCT debt summary of the active CUIT (ccma: monotributo/autónomos)
 sosc-axi login --usuario bob@estudio.com   # add another account
@@ -36,6 +36,8 @@ sosc-axi accounts use ana@estudio.com
 sosc-axi cuits --usuario bob@estudio.com   # act as a non-default account
 sosc-axi logout [--usuario <email>]
 ```
+
+`cuits` marks disabled CUITs. They cannot be selected with `cuits use`. Login auto-selects only when there is exactly one available CUIT and no previous selection to keep.
 
 Sessions live in `~/.config/sosc-axi/accounts.json` (mode 0600). Override with `SOSC_AXI_HOME` or `XDG_CONFIG_HOME`.
 

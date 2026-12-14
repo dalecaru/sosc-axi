@@ -8,8 +8,8 @@ import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi cuits [--usuario <email>] | sosc-axi cuits use <cuit> [--usuario <email>]
        sosc-axi cuits sct|ccma [--usuario <email>]
-Lists the CUITs (own or shared) the account can access, or selects the active one
-and fetches its credentials. \`sct\` shows the AFIP Sistema de Cuentas Tributarias debt
+Lists the CUITs linked to the account, including disabled CUITs. \`use\` selects
+an enabled CUIT and fetches its credentials. \`sct\` shows the AFIP Sistema de Cuentas Tributarias debt
 summary of the active CUIT, \`ccma\` its monotributo/autónomos cuenta corriente summary.
 examples:
   sosc-axi cuits
@@ -26,8 +26,14 @@ async function run(args: string[]) {
   const store = loadStore();
   const [usuario, account] = resolveAccount(store, values.usuario);
   const listed = findCuits(await api("/cuit/listado", { token: account.jwt, usuario }));
-  // keep cached per-CUIT tokens for entries that still exist
-  account.cuits = listed.map((c) => ({ ...c, jwtc: account.cuits.find((o) => o.id === c.id)?.jwtc }));
+  for (const c of listed) {
+    if (c.habilitado === 0) {
+      if (account.cuit === c.id) account.cuit = undefined;
+    } else {
+      c.jwtc = account.cuits.find((old) => old.id === c.id)?.jwtc;
+    }
+  }
+  account.cuits = listed;
   saveStore(store);
 
   if (!listed.length) return { cuits: `0 CUITs available for ${usuario}` };
@@ -57,6 +63,12 @@ async function use(args: string[]) {
   if (!cuit) {
     throw new AxiError(`CUIT ${wanted} is not available for ${usuario}`, "NOT_FOUND", [
       "Run `sosc-axi cuits` to list the CUITs this account can use",
+    ]);
+  }
+
+  if (cuit.habilitado === 0) {
+    throw new AxiError(`CUIT ${wanted} is disabled for ${usuario}`, "VALIDATION_ERROR", [
+      "Run `sosc-axi cuits` to list the CUITs and select one that is not disabled",
     ]);
   }
 

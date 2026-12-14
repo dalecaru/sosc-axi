@@ -18,7 +18,7 @@ export function resolveAccount(store: Store, usuario?: string): [string, Account
   return [name, account];
 }
 
-// The API docs publish no response schemas. CUIT entries are found by shape:
+// CUIT entries are found by shape in both the list and login responses:
 // any object carrying a `cuit` plus an `idcuit`/`id`.
 export function findCuits(payload: unknown): Cuit[] {
   const found = new Map<string, Cuit>();
@@ -33,6 +33,7 @@ export function findCuits(payload: unknown): Cuit[] {
         id: String(id),
         cuit,
         nombre: nombre ? String(nombre).trim() : undefined,
+        habilitado: typeof o.habilitado === "number" ? o.habilitado : undefined,
       });
     }
     Object.values(o).forEach(walk);
@@ -49,7 +50,12 @@ export function token(payload: unknown, keys: string[]): string | undefined {
 }
 
 export const cuitRows = (cuits: Cuit[], active?: string) =>
-  cuits.map((c) => ({ cuit: c.cuit, nombre: c.nombre ?? "", active: c.id === active ? "*" : "" }));
+  cuits.map((c) => ({
+    cuit: c.cuit,
+    nombre: c.nombre ?? "",
+    active: c.id === active ? "*" : "",
+    status: c.habilitado === 0 ? "disabled" : "",
+  }));
 
 /** Fetches the per-CUIT token (jwtc) with the user token and caches it on the CUIT. */
 export async function fetchCuitToken(account: Account, cuit: Cuit, usuario: string): Promise<string> {
