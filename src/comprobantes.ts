@@ -341,7 +341,8 @@ const REJECTIONS: Record<string, string> = {
 };
 
 const positiveId = (v: unknown) => /^[1-9]\d*$/.test(scalar(v));
-const negativeId = (res: unknown): res is Record<string, unknown> => isObject(res) && /^-\d+$/.test(scalar(res.id));
+const negativeId = (res: unknown): res is Record<string, unknown> =>
+  isObject(res) && Number.isInteger(res.id) && (res.id as number) < 0;
 
 /** Writes answer HTTP 200 with a negative `id` (ResultadoId) when rejected: throw a definite API_ERROR, no retry hint. */
 function rejectNegativeId(res: unknown, what: string) {

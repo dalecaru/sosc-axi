@@ -442,7 +442,7 @@ describe("write plumbing", () => {
       [{ id: -1 }, /PUT \/asiento rejected by the API \(id -1\): uniqueid already exists$/],
       [{ id: -4 }, /duplicate tipo/],
       [{ id: -14, error: "Error: idcomprobante inválido" }, /idcomprobante is invalid/],
-      [{ id: "-9" }, /unknown reason/],
+      [{ id: -9 }, /\(id -9\): unknown reason$/],
       [{ id: -9, error: "Error: fecha anterior al corte" }, /\(id -9\): unknown reason$/],
     ] as const) {
       mockApi({ "PUT /asiento": res });
