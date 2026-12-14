@@ -425,20 +425,26 @@ describe("email", () => {
     const calls = mockApi({
       "GET /venta/detalle/5": { cabecera: { idclipro: 77 } },
       "GET /venta/detalle/6": { cabecera: { idclipro: "77" } },
-      "POST /email/enviar": { ok: true },
+      "POST /email/enviar": { encolado: true },
     });
     expect(await ventas.run(["email", "5", "6"], undefined)).toEqual({
-      email: "sent ventas 5, 6 to the email on file of cliente 77",
+      email: "queued ventas 5, 6 to the email on file of cliente 77",
     });
     expect(calls[0]!.auth).toBe("Bearer jwtc-11");
     expect(calls[2]).toMatchObject({ auth: "Bearer jwtc-11", body: { comprobantes: [5, 6], idcliente: 77 } });
   });
 
+  test("fails unless encolado is true", async () => {
+    loggedIn();
+    mockApi({ "POST /email/enviar": { encolado: false } });
+    await expectAxiError(ventas.run(["email", "5", "--cliente", "77"], undefined), "API_ERROR", "did not queue");
+  });
+
   test("--email and --cliente skip the lookup", async () => {
     loggedIn();
-    const calls = mockApi({ "POST /email/enviar": { ok: true } });
+    const calls = mockApi({ "POST /email/enviar": { encolado: true } });
     expect(await ventas.run(["email", "5", "--cliente", "77", "--email", "ana@example.com"], undefined)).toEqual({
-      email: "sent venta 5 to ana@example.com",
+      email: "queued venta 5 to ana@example.com",
     });
     expect(calls).toHaveLength(1);
     expect(calls[0]!.body).toEqual({ comprobantes: [5], idcliente: 77, email: "ana@example.com" });
@@ -534,9 +540,15 @@ describe("update, delete, archive", () => {
     await expectAxiError(run(["delete", "6", "--yes"]), "API_ERROR", "tiene CAE");
   });
 
+  test("archive fails NOT_FOUND unless archivado is true", async () => {
+    loggedIn();
+    mockApi({ "PUT /venta/archivar/5": { archivado: false } });
+    await expectAxiError(run(["archive", "5"]), "NOT_FOUND", "venta 5 not found");
+  });
+
   test("archive PUTs /venta/archivar", async () => {
     loggedIn();
-    const calls = mockApi({ "PUT /venta/archivar/5": { ok: true } });
+    const calls = mockApi({ "PUT /venta/archivar/5": { archivado: true } });
     expect((await run(["archive", "5", "--usuario", "ana@x.com"])).venta).toBe("archived 5");
     expect(calls[0]!.method).toBe("PUT");
   });
