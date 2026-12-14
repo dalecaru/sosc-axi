@@ -143,22 +143,23 @@ describe("create", () => {
     expect(e.suggestions.join()).toContain('"uniqueid": "u-3"');
   });
 
-  test("reads the id from the first numeric alias and ignores a non-scalar cae", async () => {
+  test("reads the id from the first numeric alias", async () => {
     loggedIn();
-    mockApi({ "PUT /venta": { id: "", idventa: "77", cae: { numero: 1 } } });
+    mockApi({ "PUT /venta": { id: "", idventa: "77" } });
     const out = await create(["--file", file(VENTA)]);
     expect(out).toMatchObject({ venta: "created 77 without CAE", id: "77" });
-    expect(out.cae).toBeUndefined();
     mockApi({ "PUT /venta": { idcomprobante: 78 } });
     expect((await create(["--file", file(VENTA)])).id).toBe("78");
   });
 
   test("--cae asks AFIP for a CAE and keeps a given uniqueid", async () => {
     loggedIn();
-    const calls = mockApi({ "PUT /venta": { id: 5, cae: "75123456789012" } });
+    const calls = mockApi({ "PUT /venta": { id: 5 } });
     const out = await create(["--file", file({ ...VENTA, uniqueid: "u-1", obtienecae: false }), "--cae"]);
     expect(calls[0]!.body).toMatchObject({ obtienecae: true, uniqueid: "u-1" });
-    expect(out).toMatchObject({ venta: "created 5 with CAE 75123456789012", cae: "75123456789012" });
+    expect(out).toMatchObject({ venta: "created 5, CAE requested" });
+    expect(out.cae).toBeUndefined();
+    expect(out.help).toContain("Run `sosc-axi ventas cae 5` to check the CAE");
   });
 
   test("--dry-run validates and shows the request without calling the API", async () => {
@@ -282,39 +283,41 @@ describe("create", () => {
 });
 
 describe("cae", () => {
-  test("shows the CAE, its expiry and status", async () => {
+  const status = (res: unknown, extra: Record<string, unknown> = {}) => {
     loggedIn();
-    const calls = mockApi({
-      "GET /cae/status/5": { cae: "75123456789012", caevencimiento: "2026-11-01T03:00:00.000Z", estado: "A" },
-    });
-    expect(await ventas.run(["cae", "5"], undefined)).toEqual({
-      id: "5",
-      status: "authorized by AFIP",
-      cae: "75123456789012",
-      vencimiento: "2026-11-01",
-      estado: "A",
-    });
-    expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+    return mockApi({ "GET /cae/status/5": res, ...extra });
+  };
+  const run = () => ventas.run(["cae", "5"], undefined);
+
+  test("authorized: CAE plus vencimiento from /venta/detalle", async () => {
+    const calls = status(
+      { obtenido: true, cae: "75123456789012", cae_obtener: null, cae_error: null },
+      { "GET /venta/detalle/5": { cabecera: { caevencimiento: "2026-11-01T03:00:00.000Z" } } },
+    );
+    expect(await run()).toEqual({ id: "5", status: "authorized", cae: "75123456789012", vencimiento: "2026-11-01" });
+    expect(calls.map((c) => c.auth)).toEqual(["Bearer jwtc-11", "Bearer jwtc-11"]);
   });
 
-  test("matches estado and status whole, and shows object values as JSON", async () => {
-    loggedIn();
-    mockApi({ "GET /cae/status/5": { estadodetalle: "Z", xstatus: "Y", status: { codigo: 1 } } });
-    expect(await ventas.run(["cae", "5", "--usuario", "ana@x.com"], undefined)).toEqual({
-      id: "5",
-      status: "not authorized by AFIP",
-      estado: '{"codigo":1}',
-    });
+  test("authorized without a vencimiento in the detalle", async () => {
+    status([{ obtenido: true, cae: "75123456789012" }], { "GET /venta/detalle/5": { cabecera: {} } });
+    expect(await run()).toEqual({ id: "5", status: "authorized", cae: "75123456789012" });
   });
 
-  test("without CAE shows the AFIP observations", async () => {
-    loggedIn();
-    mockApi({ "GET /cae/status/5": [{ cae: null, observaciones: "10016: fecha fuera de rango" }] });
-    expect(await ventas.run(["cae", "5"], undefined)).toEqual({
-      id: "5",
-      status: "not authorized by AFIP",
-      afip: "10016: fecha fuera de rango",
-    });
+  test("pending while cae_obtener is set", async () => {
+    status({ obtenido: false, cae: "", cae_obtener: 1, cae_error: null });
+    expect(await run()).toMatchObject({ id: "5", status: "pending" });
+  });
+
+  test("rejected shows cae_error", async () => {
+    status({ obtenido: false, cae: "", cae_obtener: null, cae_error: "10016: fecha fuera de rango" });
+    expect(await run()).toEqual({ id: "5", status: "rejected", error: "10016: fecha fuera de rango" });
+  });
+
+  test("not requested", async () => {
+    status({ obtenido: false, cae: "", cae_obtener: null, cae_error: null });
+    expect(await run()).toEqual({ id: "5", status: "not requested" });
+    status(null);
+    expect(await run()).toEqual({ id: "5", status: "not requested" });
   });
 
   test("requires a numeric id", async () => {
