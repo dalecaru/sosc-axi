@@ -221,9 +221,7 @@ async function email(args: string[]) {
     },
   });
   if (res?.encolado !== true) {
-    throw new AxiError("SOS Contador did not queue the email", "API_ERROR", [
-      "Check the ventas and the cliente email, then retry",
-    ]);
+    throw new AxiError("SOS Contador did not queue the email", "API_ERROR");
   }
   const what = `${ids.length > 1 ? "ventas" : "venta"} ${ids.join(", ")}`;
   return { email: `queued ${what} to ${values.email ?? `the email on file of cliente ${cliente}`}` };
@@ -273,7 +271,7 @@ async function archive(args: string[]) {
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   const res = await api<{ archivado?: unknown }>(`/venta/archivar/${id}`, { method: "PUT", token: jwtc, usuario });
   if (res?.archivado !== true) {
-    throw new AxiError(`venta ${id} not found for the active CUIT`, "NOT_FOUND", ["Run `sosc-axi ventas` to list ids"]);
+    throw new AxiError(`venta ${id} not found for the active CUIT`, "NOT_FOUND");
   }
   return { venta: `archived ${id}` };
 }
