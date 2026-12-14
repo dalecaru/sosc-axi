@@ -94,7 +94,6 @@ test.each(["create", "update", "delete", "archive", "cae", "pdf", "email"])(
 
 describe("create", () => {
   const VENTA = {
-    idtipo_operacion: 2,
     fecha: "2026-10-22",
     cuitclipro: "50000000016",
     fcncnd: "F",
@@ -209,7 +208,7 @@ describe("create", () => {
 
   test.each([
     [{ fcncnd: "X" }, "fcncnd must be one of F, C, D"],
-    [{ letra: "Z" }, "letra must be one of A, B, C, E, M"],
+    [{ letra: "X" }, "letra must be one of A, B, C, E, M, T, Z, O"],
     [{ puntoventa: 0 }, "puntoventa must be a positive integer"],
     [{ cuitclipro: "20123456789" }, "cuitclipro 20123456789 is not a valid CUIT"],
     [{ cuitclipro: undefined }, "idclipro or cuitclipro is required"],
@@ -224,12 +223,12 @@ describe("create", () => {
     [{ productos: [{ fc: 0, fu: -5, fa: 22 }] }, "productos[0].fc must be a positive number"],
     [{ productos: [{ fc: 1, fu: -5 }] }, "productos[0].fu must be a positive number"],
     [{ productos: [{ fc: 1, fu: 1, fa: 22 }] }, "productos[0].fa must be one of 0, 2.5, 5, 10.5, 21, 27"],
-    [{ productos: undefined, imputaciones: [{ i: "neto", v: "1550" }] }, "imputaciones[0].v must be a positive number"],
-    [{ productos: { fc: -1, fu: -1 }, imputaciones: [{ v: 100 }] }, "productos must be an array"],
+    [{ productos: undefined, imputaciones: [{ i: "neto", v: 1550 }] }, "imputaciones[0].imputa must be an object"],
+    [{ productos: { fc: -1, fu: -1 } }, "productos must be an array"],
     [{ productos: [null] }, "productos[0] must be an object"],
     [{ imputaciones: "neto" }, /: imputaciones must be an array$/],
     [{ productos: undefined, imputaciones: [null] }, "imputaciones[0] must be an object"],
-    [{ productos: null, imputaciones: [{ v: 100 }] }, "productos must be an array"],
+    [{ productos: null }, "productos must be an array"],
     [{ imputaciones: null }, "imputaciones must be an array"],
     [{ uniqueid: { a: 1 } }, "uniqueid must be a non-empty string"],
     [{ uniqueid: " " }, "uniqueid must be a non-empty string"],
@@ -242,12 +241,38 @@ describe("create", () => {
     expect(calls).toEqual([]);
   });
 
+  test.each([
+    [{ i: "neto", a: "21", v: 1000 }, "a must be one of 0, 2.5, 5, 10.5, 21, 27"],
+    [{ i: "neto", a: 21, v: "1000" }, "v must be a positive number"],
+  ])("rejects numeric strings in VentaLineaImputacion: %j", async (line, message) => {
+    loggedIn();
+    const calls = mockApi({ "PUT /venta": { id: 5 }, "PUT /venta/5": { id: 5 } });
+    const body = { ...VENTA, productos: undefined };
+    await expectAxiError(
+      create(["--file", file({ ...body, imputaciones: [{ imputa: [line] }] })]),
+      "VALIDATION_ERROR",
+      `imputaciones[0].imputa[0].${message}`,
+    );
+    await expectAxiError(
+      ventas.run(["update", "5", "--file", file({ ...body, imputaciones: [{ imputa: line }] })], undefined),
+      "VALIDATION_ERROR",
+      `imputaciones[0].imputa.${message}`,
+    );
+    expect(calls).toEqual([]);
+  });
+
   test("rejects amounts that overflow to Infinity in the JSON", async () => {
     const calls = mockApi({});
     const path = file(null);
     writeFileSync(
       path,
-      JSON.stringify({ ...VENTA, numero: 0, descuento: 0, productos: [{ fc: 1, fu: 1 }], imputaciones: [{ v: 1 }] })
+      JSON.stringify({
+        ...VENTA,
+        numero: 0,
+        descuento: 0,
+        productos: [{ fc: 1, fu: 1 }],
+        imputaciones: [{ imputa: [{ i: "neto", v: 1 }] }],
+      })
         .replace('"numero":0', '"numero":-1e400')
         .replace('"descuento":0', '"descuento":1e400')
         .replace('"fu":1', '"fu":1e400')
@@ -256,7 +281,7 @@ describe("create", () => {
     await expectAxiError(
       create(["--file", path, "--dry-run"]),
       "VALIDATION_ERROR",
-      "descuento must be a number >= 0; productos[0].fu must be a positive number; imputaciones[0].v must be a positive number; numbers out of range: productos[0].fu, numero, descuento, imputaciones[0].v",
+      "descuento must be a number >= 0; productos[0].fu must be a positive number; imputaciones[0].imputa[0].v must be a positive number; numbers out of range: productos[0].fu, numero, descuento, imputaciones[0].imputa[0].v",
     );
     expect(calls).toEqual([]);
   });
@@ -275,20 +300,24 @@ describe("create", () => {
   test("lists every problem at once", async () => {
     mockApi({});
     await expectAxiError(
-      create(["--file", file({ ...VENTA, letra: "Z", puntoventa: -1 }), "--dry-run"]),
+      create(["--file", file({ ...VENTA, letra: "X", puntoventa: -1 }), "--dry-run"]),
       "VALIDATION_ERROR",
-      "letra must be one of A, B, C, E, M; puntoventa must be a positive integer",
+      "letra must be one of A, B, C, E, M, T, Z, O; puntoventa must be a positive integer",
     );
   });
 
-  test("accepts imputaciones only and idclipro without cuitclipro", async () => {
-    const { cuitclipro, productos, ...rest } = VENTA;
-    const out = await create([
-      "--file",
-      file({ ...rest, idclipro: 77, imputaciones: [{ i: "neto", a: 0, v: 1550 }] }),
-      "--dry-run",
-    ]);
-    expect(out.body).toMatchObject({ idclipro: 77 });
+  test.each(["A", "T", "Z", "O"])("accepts the VentaPut resumida example with letra %s", async (letra) => {
+    const body = {
+      fecha: "2026-10-08",
+      idclipro: 71,
+      puntoventa: 1,
+      numero: 0,
+      letra,
+      fcncnd: "F",
+      imputaciones: [{ cuid: 420, imputa: [{ i: "neto", a: 21, v: 1000 }] }],
+    };
+    const out = await create(["--file", file(body), "--dry-run"]);
+    expect(out.body).toMatchObject(body);
   });
 
   test.each([[{ descuento: 0 }], [{ descuento: null }], [{ fecha: null }]])("accepts %j", async (patch) => {
@@ -490,7 +519,14 @@ describe("email", () => {
 });
 
 describe("update, delete, archive", () => {
-  const VENTA = { cuitclipro: "50000000016", fcncnd: "F", letra: "C", puntoventa: 1, imputaciones: [{ i: 1, v: 10 }] };
+  const VENTA = {
+    cuitclipro: "50000000016",
+    fcncnd: "F",
+    letra: "C",
+    puntoventa: 1,
+    idcuenta: 420,
+    imputaciones: [{ imputa: { i: "neto", a: 21, v: 1000 } }],
+  };
   const file = (body: unknown) => {
     const path = join(mkdtempSync(join(tmpdir(), "venta-")), "venta.json");
     writeFileSync(path, JSON.stringify(body));
@@ -509,9 +545,9 @@ describe("update, delete, archive", () => {
   test("update validates, and --dry-run sends nothing", async () => {
     const calls = mockApi({});
     await expectAxiError(
-      run(["update", "5", "--file", file({ ...VENTA, letra: "Z", puntoventa: 0 })]),
+      run(["update", "5", "--file", file({ ...VENTA, letra: "X", puntoventa: 0 })]),
       "VALIDATION_ERROR",
-      "invalid venta: letra must be one of A, B, C, E, M; puntoventa must be a positive integer",
+      "invalid venta: letra must be one of A, B, C, E, M, T, Z, O; puntoventa must be a positive integer",
     );
     const e = await expectAxiError(run(["update", "5"]), "VALIDATION_ERROR", "--file is required");
     expect(e.suggestions).toEqual(["sosc-axi ventas update 5 --file venta.json --dry-run"]);

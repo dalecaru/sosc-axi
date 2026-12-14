@@ -199,9 +199,14 @@ describe("validation", () => {
     [{ fechaiva: undefined }, "fechaiva must be AAAA-MM-DD"],
     [{ fecha: "2026-02-30" }, "fecha must be AAAA-MM-DD"],
     [{ idcuenta: "x" }, "idcuenta must be a numeric id"],
-    [{ productos: [{ fc: 1, fu: 1 }] }, "productos[0].cuid must be a cuenta id"],
+    [{ productos: [{ fc: 1, fu: 1, cuid: "x" }] }, "productos[0].cuid must be a cuenta id"],
     [{ imputaciones: [{ imputa: [{ i: "neto", v: 1 }] }] }, "imputaciones[0].cuid must be a cuenta id"],
-    [{ imputaciones: [{ cuid: 1 }] }, "imputaciones[0].imputa must be a non-empty array"],
+    [{ imputaciones: [{ cuid: 1 }] }, "imputaciones[0].imputa must be an object or a non-empty array"],
+    [{ imputaciones: [{ cuid: 1, imputa: [] }] }, "imputaciones[0].imputa must be an object or a non-empty array"],
+    [
+      { imputaciones: [{ cuid: 1, imputa: { i: "neto", v: 0 } }] },
+      "imputaciones[0].imputa.v must be a non-zero amount",
+    ],
     [{ imputaciones: [{ cuid: 1, imputa: [1] }] }, "imputaciones[0].imputa[0] must be an object"],
     [{ imputaciones: [{ cuid: 1, imputa: [{ v: 1 }] }] }, "imputaciones[0].imputa[0].i must be a concepto"],
     [{ imputaciones: [{ cuid: 1, imputa: [{ i: "neto", a: 7, v: 1 }] }] }, "imputa[0].a must be one of"],
@@ -215,6 +220,24 @@ describe("validation", () => {
 });
 
 describe("create", () => {
+  test.each([
+    ["resumida", { imputaciones: [{ cuid: 410, imputa: { i: "neto", a: 21, v: 2000 } }] }],
+    ["detallada without a product cuid", { productos: [{ id: 401, u: 7, fc: 2, fu: 1000, fa: 21 }] }],
+  ])("accepts the CompraPut %s example", async (_name, lines) => {
+    const body = {
+      fecha: "2026-10-08",
+      fechaiva: "2026-10-08",
+      idclipro: 82,
+      puntoventa: 3,
+      numero: 301,
+      letra: "A",
+      fcncnd: "F",
+      ...lines,
+    };
+    const out = await run(["create", "--file", file(body), "--dry-run"]);
+    expect(out.body).toMatchObject(body);
+  });
+
   test("PUTs /compra with a uniqueid and reports the new id", async () => {
     loggedIn();
     const calls = mockApi({ "PUT /compra": { id: 998255193 } });
