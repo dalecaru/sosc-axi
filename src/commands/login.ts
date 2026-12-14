@@ -3,7 +3,7 @@ import { Writable } from "node:stream";
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { cuitRows, findCuits, loginHint, token } from "../auth.ts";
+import { allDisabledHint, cuitRows, findCuits, loginHint, token } from "../auth.ts";
 import { type Account, type Cuit, loadStore, saveStore, tokenStatus } from "../store.ts";
 import type { Command } from "./index.ts";
 
@@ -93,7 +93,7 @@ async function run(args: string[]) {
         ? ["Run `sosc-axi cuits use <cuit>` to select the CUIT to work with"]
         : [
             cuits.length
-              ? "All linked CUITs are disabled. Check their status in SOS Contador, then run `sosc-axi cuits`"
+              ? allDisabledHint
               : "This user has no CUITs yet. Add one in SOS Contador, then run `sosc-axi cuits`",
           ],
   };

@@ -6,6 +6,9 @@ import { type Account, type Cuit, type Store, saveStore } from "./store.ts";
 export const loginHint = (usuario?: string) =>
   `Ask the user to run \`sosc-axi login${usuario ? ` --usuario ${usuario}` : ""}\` in their own terminal (it prompts for the password)`;
 
+export const allDisabledHint =
+  "All linked CUITs are disabled. Check their status in SOS Contador, then run `sosc-axi cuits`";
+
 /** The account selected by --usuario, or the default one. */
 export function resolveAccount(store: Store, usuario?: string): [string, Account] {
   const name = usuario ?? store.default;

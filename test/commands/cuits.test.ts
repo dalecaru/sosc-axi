@@ -81,6 +81,15 @@ describe("list", () => {
     expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
   });
 
+  test("tells the caller to fix CUIT status in SOS Contador when every CUIT is disabled", async () => {
+    loggedIn();
+    mockApi({ "GET /cuit/listado": { items: LISTADO.items.map((c) => ({ ...c, habilitado: 0 })) } });
+    const out = (await cuits.run([], undefined)) as Record<string, unknown>;
+    expect(out.help).toEqual([
+      "All linked CUITs are disabled. Check their status in SOS Contador, then run `sosc-axi cuits`",
+    ]);
+  });
+
   test("--usuario lists another account", async () => {
     loggedIn();
     const calls = mockApi({ "GET /cuit/listado": LISTADO });
@@ -140,6 +149,36 @@ describe("use", () => {
     );
     expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
     expect(loadStore().accounts["ana@x.com"]!.cuit).toBe("11");
+  });
+
+  test("a refresh that finds the active CUIT disabled clears it even when the selection fails", async () => {
+    loggedIn({ cuit: "11" });
+    const calls = mockApi({ "GET /cuit/listado": { items: LISTADO.items.map((c) => ({ ...c, habilitado: 0 })) } });
+
+    await expectAxiError(
+      cuits.run(["use", "30712345671"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT 30712345671 is disabled for ana@x.com",
+    );
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBeUndefined();
+    expect(account.cuits[0]!.jwtc).toBeUndefined();
+
+    await expectAxiError(
+      cuits.run(["use", "20123456789"], undefined),
+      "VALIDATION_ERROR",
+      "CUIT 20123456789 is disabled for ana@x.com",
+    );
+    expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
+  });
+
+  test("a refresh on cache miss keeps the tokens of other enabled CUITs", async () => {
+    loggedIn({ cuit: "11" });
+    mockApi({ "GET /cuit/listado": LISTADO, "GET /cuit/credentials/22": { jwt: "jwtc-22" } });
+    await cuits.run(["use", "30712345671"], undefined);
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBe("22");
+    expect(account.cuits.map((c) => c.jwtc)).toEqual(["cached", "jwtc-22"]);
   });
 
   test("--usuario selects for another account, CUIT without a name", async () => {
