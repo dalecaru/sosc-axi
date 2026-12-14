@@ -42,7 +42,7 @@ async function run(args: string[]) {
   const ejercicio = year("ejercicio", values.ejercicio ?? String(new Date().getFullYear()));
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
-  // The API reads pagina as a 1-based row offset, not a page number.
+  // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
   const query = new URLSearchParams({
     arbol: cuenta,
     pagina: String((pagina - 1) * registros + 1),
@@ -70,7 +70,7 @@ async function run(args: string[]) {
   return {
     cuit: cuit.cuit,
     count: `${items.length} movimientos for ${when}, page ${pagina}`,
-    // montosaldo is debe - haber of the row, not a running balance, so it is left out.
+    // montosaldo is debe - haber of the row, not the running saldo the spec implies (re-checked live in #77), so it is left out.
     movimientos: items.map((m) => ({
       fecha: str(m.fecha).slice(0, 10),
       cuenta: str(m.cuenta),

@@ -32,7 +32,7 @@ async function run(args: string[]) {
     "ejercicio",
     values.ejercicio ?? (desde ?? hasta)?.slice(0, 4) ?? String(new Date().getFullYear()),
   );
-  // The API reads each date one day early (2026-10-01 means 2026-09-30), so send the next day.
+  // The API reads each date one day early (2026-10-01 means 2026-09-30), so send the next day (re-checked live in #77).
   const query = new URLSearchParams({
     fechadesde: nextDay(desde ?? `${ejercicio}-01-01`),
     fechahasta: nextDay(hasta ?? `${ejercicio}-12-31`),

@@ -30,8 +30,8 @@ const COBRO = {
   ],
 };
 
-/** /pago/detalle of a cobro: the fondo rows are on debe. */
-const PAGO_DETALLE = {
+/** /cobro/detalle: the fondo rows are on debe. */
+const COBRO_DETALLE = {
   cabecera: {
     id: 983287243,
     fecha: "2026-11-24T03:00:00.000Z",
@@ -70,12 +70,23 @@ test("lists through the listado", async () => {
 });
 
 describe("view", () => {
-  test("without --body reads /pago/detalle, and the asiento for the deleted date", async () => {
+  test("without --body reads /cobro/detalle, and the asiento for the deleted date", async () => {
     loggedIn();
-    mockApi({ "GET /pago/detalle/983287243": PAGO_DETALLE, "GET /asiento/detalle/983287243": asiento(12) });
-    const out = await run(["view", "983287243"]);
-    expect(out.cliente).toBe("METODIA S.R.L.");
-    expect(out.deleted).toBeUndefined();
+    const calls = mockApi({
+      "GET /cobro/detalle/5": {
+        cabecera: { id: 5, clipro: "Cliente S.A." },
+        imputaciones: [
+          { identificador: "cheque_3ros", cuenta: "Valores a depositar", montodebe: 1000, montohaber: 0 },
+          { identificador: "cliente", cuenta: "Deudores por ventas", montodebe: 0, montohaber: 1000 },
+        ],
+      },
+      "GET /asiento/detalle/5": asiento(12, "2026-12-11T04:31:00.000Z"),
+    });
+    const out = await run(["view", "5"]);
+    expect(out.cliente).toBe("Cliente S.A.");
+    expect((out.imputaciones as { concepto: string }[]).map((i) => i.concepto)).toEqual(["cheque_3ros", "cliente"]);
+    expect(out.deleted).toBe("2026-12-11");
+    expect(calls.map((c) => c.path)).toEqual(["/cobro/detalle/5", "/asiento/detalle/5"]);
   });
 
   test("a deleted one says so", async () => {
@@ -89,7 +100,7 @@ describe("view", () => {
 
   test("--body prints the detalle as the PUT body, which passes validation", async () => {
     loggedIn();
-    mockApi({ "GET /pago/detalle/983287243": PAGO_DETALLE });
+    mockApi({ "GET /cobro/detalle/983287243": COBRO_DETALLE });
     const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
     expect(await cobros(["view", "983287243", "--body"])).toBe("");
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
@@ -125,9 +136,9 @@ describe("view", () => {
   test("--body of an unknown id is NOT_FOUND; other errors pass through", async () => {
     loggedIn();
     mockApi({
-      "GET /pago/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" },
-      "GET /pago/detalle/2": { error: "Error: boom" },
-      "GET /pago/detalle/3": null,
+      "GET /cobro/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" },
+      "GET /cobro/detalle/2": { error: "Error: boom" },
+      "GET /cobro/detalle/3": null,
     });
     await expectAxiError(run(["view", "1", "--body"]), "NOT_FOUND", "cobro 1 not found");
     await expectAxiError(run(["view", "2", "--body"]), "API_ERROR", "boom");
@@ -277,13 +288,13 @@ describe("contract details", () => {
 
   test("view without --body takes --usuario", async () => {
     loggedIn();
-    mockApi({ "GET /pago/detalle/5": { cabecera: { id: 5 } }, "GET /asiento/detalle/5": asiento(12) });
+    mockApi({ "GET /cobro/detalle/5": { cabecera: { id: 5 } }, "GET /asiento/detalle/5": asiento(12) });
     expect((await run(["view", "5", "--usuario", "ana@x.com"])).id).toBe("5");
   });
 
   test("view --body sends the cuit token and maps an empty detalle", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /pago/detalle/3": null });
+    const calls = mockApi({ "GET /cobro/detalle/3": null });
     const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
     await run(["view", "3", "--body"]);
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
@@ -295,8 +306,8 @@ describe("contract details", () => {
   test("view --body NOT_FOUND hints the listing; non-API errors pass through", async () => {
     loggedIn();
     mockApi({
-      "GET /pago/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" },
-      "GET /pago/detalle/2": new Response(JSON.stringify({ error: "Imposible cargar" }), { status: 401 }),
+      "GET /cobro/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" },
+      "GET /cobro/detalle/2": new Response(JSON.stringify({ error: "Imposible cargar" }), { status: 401 }),
     });
     const e = await expectAxiError(run(["view", "1", "--body"]), "NOT_FOUND");
     expect(e.suggestions).toEqual(["Run `sosc-axi cobros` to list ids"]);

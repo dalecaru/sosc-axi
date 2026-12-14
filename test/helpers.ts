@@ -36,8 +36,7 @@ type Route = unknown | ((call: Call) => unknown);
 let routes: Record<string, Route> = {};
 let calls: Call[] = [];
 
-// A real server, not a fetch stub, so api()'s GET-with-body path (node:http) is covered too.
-// node:http because Bun.serve drops GET bodies.
+// A real server, not a fetch stub, so requests go through the real fetch.
 const server = createServer(async (req, res) => {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -49,7 +48,9 @@ const server = createServer(async (req, res) => {
     body: text ? JSON.parse(text) : undefined,
   };
   calls.push(call);
-  const route = routes[`${call.method} ${call.path}`];
+  // A route without a query matches any query on that path.
+  const key = `${call.method} ${call.path}`;
+  const route = routes[key in routes ? key : key.split("?")[0]!];
   const out =
     route === undefined
       ? new Response(`no mock for ${call.method} ${call.path}`, { status: 404 })

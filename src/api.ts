@@ -1,5 +1,3 @@
-import { request as httpRequest } from "node:http";
-import { request as httpsRequest } from "node:https";
 import { AxiError } from "axi-sdk-js";
 import { loginHint } from "./auth.ts";
 
@@ -30,7 +28,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   let res: Response;
   let bytes: Buffer;
   try {
-    res = await (method === "GET" && init.body !== undefined ? getWithBody(url, init) : fetch(url, init));
+    res = await fetch(url, init);
     bytes = Buffer.from(await res.arrayBuffer());
   } catch (error) {
     throw new AxiError(`Could not reach the SOS Contador API (${(error as Error).message})`, "NETWORK_ERROR", [
@@ -69,26 +67,6 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     );
   }
   return (binary ? bytes : data) as T;
-}
-
-/** fetch refuses a body on GET, but /cuentacorriente/listado only reads its filters from one. */
-function getWithBody(url: string, init: { headers: Record<string, string>; body?: string }): Promise<Response> {
-  const body = init.body!;
-  const headers = { ...init.headers, "Content-Length": String(Buffer.byteLength(body)) };
-  return new Promise((resolve, reject) => {
-    const send = url.startsWith("https:") ? httpsRequest : httpRequest;
-    const req = send(url, { headers }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (chunk: Buffer) => chunks.push(chunk));
-      res.on("error", reject);
-      res.on("end", () => {
-        const text = Buffer.concat(chunks).toString();
-        resolve(new Response(text || null, { status: res.statusCode }));
-      });
-    });
-    req.on("error", reject);
-    req.end(body);
-  });
 }
 
 function apiMessage(data: unknown): string | undefined {

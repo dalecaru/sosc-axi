@@ -70,19 +70,16 @@ async function run(args: string[]) {
   const [usuario, cuit, jwtc] = await activeCuit(store, values.usuario);
   let res: { items?: Movimiento[] };
   try {
-    res = await api(`/cuentacorriente/listado`, {
-      token: jwtc,
-      usuario,
-      body: {
-        CP: values.proveedores ? "P" : "C",
-        // T is every movement; any other tipo returns only the unmatched ones.
-        tipo: values.pendientes ? "P" : "T",
-        fechadesde: desde,
-        // The API excludes fechahasta itself, so send the next day.
-        fechahasta: nextDay(hasta),
-        ...(clipro ? { idclipro: Number(clipro) } : {}),
-      },
+    const query = new URLSearchParams({
+      CP: values.proveedores ? "P" : "C",
+      // T is every movement; any other tipo returns only the unmatched ones.
+      tipo: values.pendientes ? "P" : "T",
+      fechadesde: desde,
+      // The API excludes fechahasta itself, so send the next day.
+      fechahasta: nextDay(hasta),
+      ...(clipro ? { idclipro: clipro } : {}),
     });
+    res = await api(`/cuentacorriente/listado?${query}`, { token: jwtc, usuario });
   } catch (error) {
     // An idclipro the CUIT does not have crashes the API with "reading 'fechadesde'".
     if (clipro && (error as AxiError).code === "API_ERROR" && /fechadesde/.test((error as Error).message)) {
