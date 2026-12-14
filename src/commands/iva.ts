@@ -13,6 +13,8 @@ flags:
 Shows the F2002 (IVA por actividad) of the active CUIT (\`sosc-axi cuits use\` selects it): débito and crédito
 fiscal per alícuota, notas de crédito, compras no gravadas, operaciones exentas, retenciones,
 percepciones sufridas, pagos a cuenta and saldo anterior.
+Percepciones from API \`ivatomableacuenta\` reverse the API sign to show the amount suffered.
+Rows from API \`percepciones\`, and amounts in \`pagos_a_cuenta\` and \`saldo_anterior\`, keep the API sign.
 examples:
   sosc-axi iva --mes 09
   sosc-axi iva --ejercicio 2025
