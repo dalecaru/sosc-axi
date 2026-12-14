@@ -336,7 +336,7 @@ export function readBody(file: string | undefined, noun: string, example: string
 /**
  * `PUT {path}` without an id creates. No response schema is published, so the new id is read from `idKeys`.
  * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice; with
- * `uniqueid: false` (no such dedupe) they suggest `check` before retrying instead.
+ * `uniqueid: false` (no such dedupe) they suggest only `check`, never a plain retry.
  */
 export async function createComprobante(opts: {
   path: string;
@@ -361,7 +361,8 @@ export async function createComprobante(opts: {
       {};
   } catch (error) {
     const e = error as AxiError;
-    throw new AxiError(e.message, e.code, [...e.suggestions, ...(opts.uniqueid === false ? [opts.check] : retry)]);
+    // Without a uniqueid dedupe a blind retry can book it twice, so the check replaces api()'s "retry" hints.
+    throw new AxiError(e.message, e.code, opts.uniqueid === false ? [opts.check] : [...e.suggestions, ...retry]);
   }
   const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
   if (!id) {

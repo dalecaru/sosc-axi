@@ -207,7 +207,7 @@ describe("create", () => {
   });
 
   const CHECK =
-    "Run `sosc-axi movimientos --periodo <periodo of its fecha>` to check it was not created before retrying";
+    "Before retrying, check it was not created: `sosc-axi movimientos --periodo <periodo of its fecha>`, or the web Movimiento de fondos screen if no --periodo covers its fecha";
 
   test.each([[{ ok: true }], [{ idcomprobante: 77 }]])(
     "a response %j without an id may or may not have created it; no uniqueid retry hint",
@@ -227,8 +227,22 @@ describe("create", () => {
     loggedIn();
     mockApi({ "PUT /movimiento": { error: "Error: tiempo agotado" } });
     const e = await expectAxiError(run(["create", "--file", file({ ...BODY, uniqueid: "u-1" })]), "API_ERROR");
-    expect(e.suggestions).toContain(CHECK);
-    expect(e.suggestions.join()).not.toContain("uniqueid");
+    expect(e.suggestions).toEqual([CHECK]);
+  });
+
+  test("a network error suggests only the check, on the same account, never a plain retry", async () => {
+    seed({
+      default: "ana@x.com",
+      accounts: {
+        "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] },
+        "bob@x.com": { jwt: "u", cuit: "22", cuits: [{ id: "22", cuit: "20987654321", jwtc: "jwtc-22" }] },
+      },
+    });
+    process.env.SOSC_API_URL = "http://127.0.0.1:1";
+    const e = await expectAxiError(run(["create", "--file", file(BODY), "--usuario", "bob@x.com"]), "NETWORK_ERROR");
+    expect(e.suggestions).toEqual([
+      "Before retrying, check it was not created: `sosc-axi movimientos --periodo <periodo of its fecha> --usuario bob@x.com`, or the web Movimiento de fondos screen if no --periodo covers its fecha",
+    ]);
   });
 });
 

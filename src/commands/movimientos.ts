@@ -184,7 +184,10 @@ async function create(args: string[]) {
     noun: "movimiento",
     body,
     idKeys: ["id"],
-    check: "Run `sosc-axi movimientos --periodo <periodo of its fecha>` to check it was not created before retrying",
+    // Same account as the create, or the check lists another CUIT's books and a retry books it twice.
+    check:
+      `Before retrying, check it was not created: \`sosc-axi movimientos --periodo <periodo of its fecha>` +
+      `${values.usuario ? ` --usuario ${values.usuario}` : ""}\`, or the web Movimiento de fondos screen if no --periodo covers its fecha`,
     uniqueid: false,
     token: jwtc,
     usuario,
