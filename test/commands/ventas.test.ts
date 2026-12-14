@@ -241,6 +241,26 @@ describe("create", () => {
     expect(calls).toEqual([]);
   });
 
+  test.each([
+    [{ i: "neto", a: "21", v: 1000 }, "a must be one of 0, 2.5, 5, 10.5, 21, 27"],
+    [{ i: "neto", a: 21, v: "1000" }, "v must be a positive number"],
+  ])("rejects numeric strings in VentaLineaImputacion: %j", async (line, message) => {
+    loggedIn();
+    const calls = mockApi({ "PUT /venta": { id: 5 }, "PUT /venta/5": { id: 5 } });
+    const body = { ...VENTA, productos: undefined };
+    await expectAxiError(
+      create(["--file", file({ ...body, imputaciones: [{ imputa: [line] }] })]),
+      "VALIDATION_ERROR",
+      `imputaciones[0].imputa[0].${message}`,
+    );
+    await expectAxiError(
+      ventas.run(["update", "5", "--file", file({ ...body, imputaciones: [{ imputa: line }] })], undefined),
+      "VALIDATION_ERROR",
+      `imputaciones[0].imputa.${message}`,
+    );
+    expect(calls).toEqual([]);
+  });
+
   test("rejects amounts that overflow to Infinity in the JSON", async () => {
     const calls = mockApi({});
     const path = file(null);

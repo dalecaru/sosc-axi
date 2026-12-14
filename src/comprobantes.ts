@@ -613,13 +613,16 @@ export function facturaProblems(v: Record<string, unknown>, kind: "venta" | "com
       if (r.cuid != null && !/^\d+$/.test(scalar(r.cuid))) {
         out.push(`${row}.cuid must be a cuenta id (sosc-axi cuentas)`);
       }
-      if (r.a != null && !ALICUOTAS.includes(amount(r.a))) out.push(`${row}.a must be one of ${ALICUOTAS.join(", ")}`);
+      const a = compra ? amount(r.a) : r.a;
+      if (r.a != null && (typeof a !== "number" || !ALICUOTAS.includes(a))) {
+        out.push(`${row}.a must be one of ${ALICUOTAS.join(", ")}`);
+      }
       if (compra) {
         // Compra rounding rows can be negative (the API books -0.02 percepciones).
         const fv = Math.abs(amount(typeof r.v === "string" ? r.v.replace(/^-/, "") : r.v));
         if (!isPositive(fv)) out.push(`${row}.v must be a non-zero amount`);
         else if (cents(fv) !== fv) out.push(`${row}.v must have at most 2 decimals`);
-      } else if (!isPositive(amount(r.v))) {
+      } else if (!isPositive(r.v)) {
         out.push(`${row}.v must be a positive number`);
       }
     };
