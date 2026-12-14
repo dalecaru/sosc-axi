@@ -206,11 +206,29 @@ describe("create", () => {
     expect(calls).toEqual([]);
   });
 
-  test("a response without an id may or may not have created it", async () => {
+  const CHECK =
+    "Run `sosc-axi movimientos --periodo <periodo of its fecha>` to check it was not created before retrying";
+
+  test.each([[{ ok: true }], [{ idcomprobante: 77 }]])(
+    "a response %j without an id may or may not have created it; no uniqueid retry hint",
+    async (res) => {
+      loggedIn();
+      mockApi({ "PUT /movimiento": res });
+      const e = await expectAxiError(
+        run(["create", "--file", file({ ...BODY, uniqueid: "u-1" })]),
+        "API_ERROR",
+        "may or may not",
+      );
+      expect(e.suggestions).toEqual([CHECK]);
+    },
+  );
+
+  test("an API error suggests checking the books, not a uniqueid retry", async () => {
     loggedIn();
-    mockApi({ "PUT /movimiento": { ok: true } });
-    const e = await expectAxiError(run(["create", "--file", file(BODY)]), "API_ERROR", "may or may not");
-    expect(e.suggestions.join()).toContain("--periodo");
+    mockApi({ "PUT /movimiento": { error: "Error: tiempo agotado" } });
+    const e = await expectAxiError(run(["create", "--file", file({ ...BODY, uniqueid: "u-1" })]), "API_ERROR");
+    expect(e.suggestions).toContain(CHECK);
+    expect(e.suggestions.join()).not.toContain("uniqueid");
   });
 });
 

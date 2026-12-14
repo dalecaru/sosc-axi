@@ -485,6 +485,13 @@ describe("asientoProblems and asientoBody", () => {
       "imputaciones must be an array of at least 2",
       "debe 1 and haber 0 must match",
     ]);
+    const memo = (m: unknown) => ({
+      ...body,
+      imputaciones: [{ ...body.imputaciones[0], memo: m }, body.imputaciones[1]],
+    });
+    expect(asientoProblems(memo({ note: "bank ref" }))).toEqual(["imputaciones[0].memo must be a string"]);
+    expect(asientoProblems(memo(null))).toEqual([]);
+    expect(asientoProblems(memo("bank ref"))).toEqual([]);
   });
 
   test("the body of a detalle passes validation", () => {

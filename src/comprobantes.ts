@@ -335,7 +335,8 @@ export function readBody(file: string | undefined, noun: string, example: string
 
 /**
  * `PUT {path}` without an id creates. No response schema is published, so the new id is read from `idKeys`.
- * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice.
+ * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice; with
+ * `uniqueid: false` (no such dedupe) they suggest `check` before retrying instead.
  */
 export async function createComprobante(opts: {
   path: string;
@@ -344,12 +345,13 @@ export async function createComprobante(opts: {
   idKeys: string[];
   /** Suggestion for checking whether it was created after all. */
   check: string;
+  uniqueid?: false;
   token: string;
   usuario: string;
 }) {
   const { path, noun, body } = opts;
   const retry =
-    typeof body.uniqueid === "string"
+    opts.uniqueid !== false && typeof body.uniqueid === "string"
       ? [`Retry with "uniqueid": "${body.uniqueid}" in the JSON so the ${noun} is not created twice`]
       : [];
   let res: Record<string, unknown>;
@@ -359,7 +361,7 @@ export async function createComprobante(opts: {
       {};
   } catch (error) {
     const e = error as AxiError;
-    throw new AxiError(e.message, e.code, [...e.suggestions, ...retry]);
+    throw new AxiError(e.message, e.code, [...e.suggestions, ...(opts.uniqueid === false ? [opts.check] : retry)]);
   }
   const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
   if (!id) {
@@ -436,6 +438,7 @@ export function asientoProblems(v: Record<string, unknown>) {
       return;
     }
     if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    if (m.memo != null && typeof m.memo !== "string") out.push(`imputaciones[${i}].memo must be a string`);
     const fd = m.fd == null ? 0 : amount(m.fd);
     const fh = m.fh == null ? 0 : amount(m.fh);
     if (!(fd >= 0 && fh >= 0) || fd > 0 === fh > 0) {
@@ -547,6 +550,7 @@ export function facturaProblems(v: Record<string, unknown>, kind: "venta" | "com
     // A compra imputacion books its imputa rows (concepto i, alicuota a, amount v) on its cuenta (cuid); a row's
     // own cuid overrides it. The API books rows without one on the first imputacion's cuid.
     if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    if (m.memo != null && typeof m.memo !== "string") out.push(`imputaciones[${i}].memo must be a string`);
     const rows = Array.isArray(m.imputa) ? (m.imputa as unknown[]) : [];
     if (!rows.length) out.push(`imputaciones[${i}].imputa must be a non-empty array`);
     rows.forEach((r, j) => {

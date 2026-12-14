@@ -183,8 +183,9 @@ async function create(args: string[]) {
     path: "/movimiento",
     noun: "movimiento",
     body,
-    idKeys: ["id", "idcomprobante"],
-    check: "Run `sosc-axi movimientos` with the --periodo of its fecha to check",
+    idKeys: ["id"],
+    check: "Run `sosc-axi movimientos --periodo <periodo of its fecha>` to check it was not created before retrying",
+    uniqueid: false,
     token: jwtc,
     usuario,
   });
