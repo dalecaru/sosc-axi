@@ -17,6 +17,7 @@ if (import.meta.main) {
     !spec.openapi.startsWith("3.") ||
     typeof paths !== "object" ||
     paths === null ||
+    Array.isArray(paths) ||
     Object.keys(paths).length === 0
   )
     throw new Error(`${SOURCE} is not an OpenAPI document`);

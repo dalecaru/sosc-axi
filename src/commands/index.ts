@@ -34,7 +34,7 @@ export type Command = {
   summary: string;
   /** Full `sosc-axi <name> --help` text. */
   help: string;
-  /** OpenAPI tag(s) (openapi/sos-contador.openapi.yaml) this command wraps; omit for local-only commands. */
+  /** Primary OpenAPI tag(s) (openapi/sos-contador.openapi.yaml) this command wraps, not every tag it touches; omit for local-only commands. */
   module?: string | string[];
   run: AxiCliCommand<undefined>;
 };
