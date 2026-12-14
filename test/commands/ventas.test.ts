@@ -10,7 +10,10 @@ useSandbox();
 const loggedIn = () =>
   seed({
     default: "ana@x.com",
-    accounts: { "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] } },
+    accounts: {
+      "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] },
+      "bob@x.com": { jwt: "b", cuit: "22", cuits: [{ id: "22", cuit: "20987654321", jwtc: "jwtc-22" }] },
+    },
   });
 
 test("defaults to facturas of the month, all CAE states, naming the cliente", async () => {
@@ -143,12 +146,11 @@ describe("create", () => {
     expect(e.suggestions.join()).toContain('"uniqueid": "u-3"');
   });
 
-  test("reads the id from the first numeric alias and ignores a non-scalar cae", async () => {
+  test("reads the id from the first numeric alias", async () => {
     loggedIn();
-    mockApi({ "PUT /venta": { id: "", idventa: "77", cae: { numero: 1 } } });
+    mockApi({ "PUT /venta": { id: "", idventa: "77" } });
     const out = await create(["--file", file(VENTA)]);
     expect(out).toMatchObject({ venta: "created 77 without CAE", id: "77" });
-    expect(out.cae).toBeUndefined();
     mockApi({ "PUT /venta": { idcomprobante: 78 } });
     expect((await create(["--file", file(VENTA)])).id).toBe("78");
   });
@@ -158,7 +160,21 @@ describe("create", () => {
     const calls = mockApi({ "PUT /venta": { id: 5, cae: "75123456789012" } });
     const out = await create(["--file", file({ ...VENTA, uniqueid: "u-1", obtienecae: false }), "--cae"]);
     expect(calls[0]!.body).toMatchObject({ obtienecae: true, uniqueid: "u-1" });
-    expect(out).toMatchObject({ venta: "created 5 with CAE 75123456789012", cae: "75123456789012" });
+    expect(out).toMatchObject({ venta: "created 5, CAE requested" });
+    expect(JSON.stringify(out)).not.toContain("75123456789012");
+    expect(out.help).toContain("Run `sosc-axi ventas cae 5` to check the CAE");
+  });
+
+  test("hints keep an explicit --usuario on the account it created in", async () => {
+    loggedIn();
+    const calls = mockApi({ "PUT /venta": { id: 5 } });
+    const out = await create(["--file", file(VENTA), "--cae", "--usuario", "bob@x.com"]);
+    expect(calls[0]!.auth).toBe("Bearer jwtc-22");
+    expect(out.help).toEqual([
+      "Run `sosc-axi ventas cae 5 --usuario bob@x.com` to check the CAE",
+      "Run `sosc-axi ventas pdf 5 --usuario bob@x.com` to download the PDF",
+      "Run `sosc-axi ventas email 5 --usuario bob@x.com` to email it to the cliente",
+    ]);
   });
 
   test("--dry-run validates and shows the request without calling the API", async () => {
@@ -282,39 +298,60 @@ describe("create", () => {
 });
 
 describe("cae", () => {
-  test("shows the CAE, its expiry and status", async () => {
+  const status = (res: unknown, extra: Record<string, unknown> = {}) => {
     loggedIn();
-    const calls = mockApi({
-      "GET /cae/status/5": { cae: "75123456789012", caevencimiento: "2026-11-01T03:00:00.000Z", estado: "A" },
-    });
-    expect(await ventas.run(["cae", "5"], undefined)).toEqual({
-      id: "5",
-      status: "authorized by AFIP",
-      cae: "75123456789012",
-      vencimiento: "2026-11-01",
-      estado: "A",
-    });
-    expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+    return mockApi({ "GET /cae/status/5": res, ...extra });
+  };
+  const run = () => ventas.run(["cae", "5"], undefined);
+
+  test("authorized: CAE plus vencimiento from /venta/detalle", async () => {
+    const calls = status(
+      { obtenido: true, cae: "75123456789012", cae_obtener: null, cae_error: null },
+      { "GET /venta/detalle/5": { cabecera: { caevencimiento: "2026-11-01T03:00:00.000Z" } } },
+    );
+    expect(await run()).toEqual({ id: "5", status: "authorized", cae: "75123456789012", vencimiento: "2026-11-01" });
+    expect(calls.map((c) => c.auth)).toEqual(["Bearer jwtc-11", "Bearer jwtc-11"]);
   });
 
-  test("matches estado and status whole, and shows object values as JSON", async () => {
-    loggedIn();
-    mockApi({ "GET /cae/status/5": { estadodetalle: "Z", xstatus: "Y", status: { codigo: 1 } } });
-    expect(await ventas.run(["cae", "5", "--usuario", "ana@x.com"], undefined)).toEqual({
-      id: "5",
-      status: "not authorized by AFIP",
-      estado: '{"codigo":1}',
-    });
+  test("authorized with a null vencimiento in the detalle says it is unavailable", async () => {
+    status(
+      { obtenido: true, cae: "75123456789012", cae_obtener: null, cae_error: null },
+      { "GET /venta/detalle/5": { cabecera: { caevencimiento: null } } },
+    );
+    expect(await run()).toEqual({ id: "5", status: "authorized", cae: "75123456789012", vencimiento: "unavailable" });
   });
 
-  test("without CAE shows the AFIP observations", async () => {
-    loggedIn();
-    mockApi({ "GET /cae/status/5": [{ cae: null, observaciones: "10016: fecha fuera de rango" }] });
-    expect(await ventas.run(["cae", "5"], undefined)).toEqual({
+  test("pending while cae_obtener is set, keeping an explicit --usuario", async () => {
+    const calls = status({ obtenido: false, cae: "", cae_obtener: 1, cae_error: null });
+    expect(await run()).toMatchObject({ id: "5", status: "pending" });
+    expect(await ventas.run(["cae", "5", "--usuario", "bob@x.com"], undefined)).toEqual({
       id: "5",
-      status: "not authorized by AFIP",
-      afip: "10016: fecha fuera de rango",
+      status: "pending",
+      help: ["Run `sosc-axi ventas cae 5 --usuario bob@x.com` again in a moment"],
     });
+    expect(calls[1]!.auth).toBe("Bearer jwtc-22");
+  });
+
+  test("rejected shows cae_error", async () => {
+    status({ obtenido: false, cae: "", cae_obtener: null, cae_error: "10016: fecha fuera de rango" });
+    expect(await run()).toEqual({ id: "5", status: "rejected", error: "10016: fecha fuera de rango" });
+  });
+
+  test("not requested", async () => {
+    status({ obtenido: false, cae: "", cae_obtener: null, cae_error: null });
+    expect(await run()).toEqual({ id: "5", status: "not requested" });
+  });
+
+  test("a response that is not a CaeGet record is an API error", async () => {
+    for (const res of [null, [{ obtenido: true, cae: "75123456789012" }], {}]) {
+      status(res);
+      await expectAxiError(run(), "API_ERROR", "returned no CAE status for venta 5");
+    }
+  });
+
+  test("a numeric cae is not a CaeGet string CAE", async () => {
+    status({ obtenido: true, cae: 75123456789012, cae_obtener: null, cae_error: null });
+    expect(await run()).toEqual({ id: "5", status: "not requested" });
   });
 
   test("requires a numeric id", async () => {

@@ -75,7 +75,7 @@ cat venta.json | sosc-axi ventas create --file -     # from stdin, saved without
 sosc-axi ventas update 933742304 --file venta.json   # replace it with the whole JSON (--dry-run works too)
 sosc-axi ventas delete 933742304 --yes               # SOS Contador decides whether a venta with CAE can go
 sosc-axi ventas archive 933742304                    # mark it archived
-sosc-axi ventas cae 933742304                        # CAE, its expiry and any AFIP observation
+sosc-axi ventas cae 933742304                        # CAE state: authorized (CAE, vencimiento), pending, rejected, not requested
 sosc-axi ventas pdf 933742304                        # saves 933742304.pdf (--output <file>, - for stdout)
 sosc-axi ventas email 933742304 933742305            # to the email on file of their cliente
 sosc-axi ventas email 933742304 --email ana@example.com
