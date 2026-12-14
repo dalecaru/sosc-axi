@@ -130,7 +130,7 @@ sosc-axi cuentacorriente --clipro 25101884 --desde 2025-01-01   # movements with
 Tax reports and the AFIP inbox for the active CUIT:
 
 ```sh
-sosc-axi libroiva ventas --mes 09                 # Libro IVA Ventas of September, with totals
+sosc-axi libroiva ventas --mes 09                 # September Libro IVA Ventas, with totals excluding deleted comprobantes
 sosc-axi libroiva compras --ejercicio 2025        # the whole 2025 ejercicio
 sosc-axi iva --mes 09                             # F2002: débito, crédito, retenciones and percepciones
 sosc-axi eventanilla                              # AFIP communications of the last 30 days

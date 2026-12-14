@@ -12,6 +12,7 @@ flags:
   --mes         one month (01-12) instead of the whole ejercicio
   --anio        calendar year of --mes (default the ejercicio)
 Lists the Libro IVA Ventas or Compras of the active CUIT (\`sosc-axi cuits use\` selects it), with totals.
+Deleted comprobantes are excluded from rows and totals.
 examples:
   sosc-axi libroiva ventas --mes 09
   sosc-axi libroiva compras --ejercicio 2025
@@ -38,10 +39,24 @@ async function run(args: string[]) {
     `${path}/listado/${p.ejercicio}?${p.query}`,
     { token: jwtc, usuario },
   );
-  const rows = Array.isArray(res?.libro) ? res.libro : [];
+  const listed = Array.isArray(res?.libro) ? res.libro : [];
+  const rows = listed.some((r) => str(r.fechabaja)) ? listed.filter((r) => !str(r.fechabaja)) : listed;
   if (!rows.length) return { libroiva: `0 ${libro} in ${p.when}` };
 
-  const t = res.total?.[0];
+  let t = res.total?.[0];
+  // The live Ventas endpoint includes soft-deleted rows in its aggregates (#89).
+  if (t && rows !== listed) {
+    const totals = { gravado: 0, no_gravado: 0, exento: 0, iva_total: 0, percepciones: 0, total: 0 };
+    for (const r of rows) {
+      totals.gravado += num(r.gravado_total);
+      totals.no_gravado += num(r.no_gravado);
+      totals.exento += num(r.exento);
+      totals.iva_total += num(r.iva_total);
+      totals.percepciones += num(r.percepciones_total);
+      totals.total += num(r.montototal);
+    }
+    t = totals;
+  }
   return {
     cuit: cuit.cuit,
     libroiva: `${rows.length} ${libro} in ${p.when}`,
