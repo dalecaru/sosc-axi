@@ -1,3 +1,4 @@
+import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
@@ -33,6 +34,7 @@ async function run(args: string[]) {
     usuario: { type: "string" },
   });
   const hasta = date("hasta", values.hasta ?? new Date().toLocaleDateString("sv-SE"));
+  if (hasta >= "9999-12-31") throw new AxiError("--hasta must be before 9999-12-31", "VALIDATION_ERROR");
   const ago = new Date(`${hasta}T00:00:00Z`);
   ago.setUTCDate(ago.getUTCDate() - 30);
   const desde = date("desde", values.desde ?? ago.toISOString().slice(0, 10));

@@ -51,10 +51,7 @@ export const date = (flag: string, value: string) => {
   return value;
 };
 
-export const nextDay = (d: string) => {
-  if (d >= "9999-12-31") throw new AxiError("dates must be before 9999-12-31", "VALIDATION_ERROR");
-  return new Date(Date.parse(d) + 86_400_000).toJSON().slice(0, 10);
-};
+export const nextDay = (d: string) => new Date(Date.parse(d) + 86_400_000).toJSON().slice(0, 10);
 
 const STRING = { type: "string" } as const;
 
