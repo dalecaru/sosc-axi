@@ -1,6 +1,6 @@
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { activeCuit, resolveAccount } from "../auth.ts";
+import { activeCuit, findCuits, resolveAccount, saveDisabled } from "../auth.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
@@ -16,7 +16,7 @@ async function run(args: string[]) {
   const { values } = parse("status", args, { usuario: { type: "string" } });
   const store = loadStore();
   const [usuario, account] = resolveAccount(store, values.usuario);
-  await api("/cuit/listado", { token: account.jwt, usuario });
+  saveDisabled(usuario, account, findCuits(await api("/cuit/listado", { token: account.jwt, usuario })));
   if (!account.cuit) {
     return {
       usuario,

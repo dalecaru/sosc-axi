@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { status } from "../../src/commands/status.ts";
+import { loadStore } from "../../src/store.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "../helpers.ts";
 
 useSandbox();
@@ -77,4 +78,14 @@ test("rejected session is AUTH_REQUIRED", async () => {
   loggedIn("11", "jwtc-11");
   mockApi({ "GET /cuit/listado": new Response("", { status: 401 }) });
   await expectAxiError(status.run([], undefined), "AUTH_REQUIRED");
+});
+
+test("an active CUIT the API reports disabled is deselected without requesting credentials", async () => {
+  loggedIn("11", "jwtc-11");
+  const calls = mockApi({ "GET /cuit/listado": { items: [{ id: 11, cuit: "20123456789", habilitado: 0 }] } });
+  expect(await status.run([], undefined)).toMatchObject({ cuit: "none selected" });
+  expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
+  const account = loadStore().accounts["ana@x.com"]!;
+  expect(account.cuit).toBeUndefined();
+  expect(account.cuits[0]).toEqual({ id: "11", cuit: "20123456789", nombre: "Ana", habilitado: 0 });
 });

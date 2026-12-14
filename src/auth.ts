@@ -1,6 +1,6 @@
 import { AxiError } from "axi-sdk-js";
 import { api } from "./api.ts";
-import { type Account, type Cuit, type Store, saveStore } from "./store.ts";
+import { type Account, type Cuit, loadStore, type Store, saveStore } from "./store.ts";
 
 // Agents never handle passwords: login prompts in the user's own terminal.
 export const loginHint = (usuario?: string) =>
@@ -50,6 +50,29 @@ export function token(payload: unknown, keys: string[]): string | undefined {
     const v = (payload as Record<string, unknown> | null)?.[k];
     if (typeof v === "string" && v) return v.replace(/^bearer\s+/i, "");
   }
+}
+
+/**
+ * Applies the CUITs the API reports disabled to the account: clears their selection and token,
+ * then persists that to the stored account, only if it is still the same session.
+ */
+export function saveDisabled(usuario: string, account: Account, listed: Cuit[]): void {
+  const disabled = new Set(listed.filter((c) => c.habilitado === 0).map((c) => c.id));
+  if (!disabled.size) return;
+  const mark = (a: Account) => {
+    if (a.cuit && disabled.has(a.cuit)) a.cuit = undefined;
+    for (const c of a.cuits) {
+      if (!disabled.has(c.id)) continue;
+      c.habilitado = 0;
+      delete c.jwtc;
+    }
+  };
+  mark(account);
+  const store = loadStore();
+  const stored = store.accounts[usuario];
+  if (stored?.jwt !== account.jwt) return;
+  mark(stored);
+  saveStore(store);
 }
 
 export const cuitRows = (cuits: Cuit[], active?: string) =>

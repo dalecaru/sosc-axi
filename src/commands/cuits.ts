@@ -1,9 +1,17 @@
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { activeCuit, allDisabledHint, cuitRows, fetchCuitToken, findCuits, resolveAccount } from "../auth.ts";
+import {
+  activeCuit,
+  allDisabledHint,
+  cuitRows,
+  fetchCuitToken,
+  findCuits,
+  resolveAccount,
+  saveDisabled,
+} from "../auth.ts";
 import { str } from "../comprobantes.ts";
-import { type Account, type Cuit, loadStore, type Store, saveStore, tokenStatus } from "../store.ts";
+import { type Account, type Cuit, loadStore, saveStore, tokenStatus } from "../store.ts";
 import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi cuits [--usuario <email>] | sosc-axi cuits use <cuit> [--usuario <email>]
@@ -18,18 +26,12 @@ examples:
   sosc-axi cuits sct
 `;
 
-/** Replaces the cached CUITs with the API list, dropping the selection and token of disabled ones. */
-async function refreshCuits(store: Store, usuario: string, account: Account): Promise<Cuit[]> {
+/** Replaces the cached CUITs with the API list in memory, keeping tokens; only disables are saved here. */
+async function refreshCuits(usuario: string, account: Account): Promise<Cuit[]> {
   const listed = findCuits(await api("/cuit/listado", { token: account.jwt, usuario }));
-  for (const c of listed) {
-    if (c.habilitado === 0) {
-      if (account.cuit === c.id) account.cuit = undefined;
-    } else {
-      c.jwtc = account.cuits.find((old) => old.id === c.id)?.jwtc;
-    }
-  }
+  saveDisabled(usuario, account, listed);
+  for (const c of listed) c.jwtc = account.cuits.find((old) => old.id === c.id)?.jwtc;
   account.cuits = listed;
-  saveStore(store);
   return listed;
 }
 
@@ -40,7 +42,8 @@ async function run(args: string[]) {
   const { values } = parse("cuits", args, { usuario: { type: "string" } });
   const store = loadStore();
   const [usuario, account] = resolveAccount(store, values.usuario);
-  const listed = await refreshCuits(store, usuario, account);
+  const listed = await refreshCuits(usuario, account);
+  saveStore(store);
 
   if (!listed.length) return { cuits: `0 CUITs available for ${usuario}` };
   return {
@@ -65,7 +68,7 @@ async function use(args: string[]) {
   const [usuario, account] = resolveAccount(store, values.usuario);
   const match = (list: Cuit[]) => list.find((c) => c.cuit === wanted);
 
-  const cuit = match(account.cuits) ?? match(await refreshCuits(store, usuario, account));
+  const cuit = match(account.cuits) ?? match(await refreshCuits(usuario, account));
   if (!cuit) {
     throw new AxiError(`CUIT ${wanted} is not available for ${usuario}`, "NOT_FOUND", [
       "Run `sosc-axi cuits` to list the CUITs this account can use",

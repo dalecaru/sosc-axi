@@ -172,6 +172,29 @@ describe("use", () => {
     expect(calls.map((c) => c.path)).toEqual(["/cuit/listado"]);
   });
 
+  test("a failed selection keeps the cached CUITs and active session", async () => {
+    loggedIn({ cuit: "11" });
+    mockApi({ "GET /cuit/listado": { items: [] } });
+    await expectAxiError(cuits.run(["use", "27999999999"], undefined), "NOT_FOUND");
+    const account = loadStore().accounts["ana@x.com"]!;
+    expect(account.cuit).toBe("11");
+    expect(account.cuits).toEqual([{ id: "11", cuit: "20123456789", nombre: "Ana Perez", jwtc: "cached" }]);
+  });
+
+  test("a refresh does not restore an account logged out meanwhile", async () => {
+    loggedIn({ cuit: "11" });
+    mockApi({
+      "GET /cuit/listado": () => {
+        const store = loadStore();
+        delete store.accounts["ana@x.com"];
+        seed(store);
+        return { items: LISTADO.items.map((c) => ({ ...c, habilitado: 0 })) };
+      },
+    });
+    await expectAxiError(cuits.run(["use", "30712345671"], undefined), "VALIDATION_ERROR", "is disabled");
+    expect(loadStore().accounts["ana@x.com"]).toBeUndefined();
+  });
+
   test("a refresh on cache miss keeps the tokens of other enabled CUITs", async () => {
     loggedIn({ cuit: "11" });
     mockApi({ "GET /cuit/listado": LISTADO, "GET /cuit/credentials/22": { jwt: "jwtc-22" } });
