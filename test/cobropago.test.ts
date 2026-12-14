@@ -72,10 +72,21 @@ test("lists through the listado", async () => {
 describe("view", () => {
   test("without --body reads /cobro/detalle, and the asiento for the deleted date", async () => {
     loggedIn();
-    mockApi({ "GET /cobro/detalle/983287243": COBRO_DETALLE, "GET /asiento/detalle/983287243": asiento(12) });
-    const out = await run(["view", "983287243"]);
-    expect(out.cliente).toBe("METODIA S.R.L.");
-    expect(out.deleted).toBeUndefined();
+    const calls = mockApi({
+      "GET /cobro/detalle/5": {
+        cabecera: { id: 5, clipro: "Cliente S.A." },
+        imputaciones: [
+          { identificador: "cheque_3ros", cuenta: "Valores a depositar", montodebe: 1000, montohaber: 0 },
+          { identificador: "cliente", cuenta: "Deudores por ventas", montodebe: 0, montohaber: 1000 },
+        ],
+      },
+      "GET /asiento/detalle/5": asiento(12, "2026-12-11T04:31:00.000Z"),
+    });
+    const out = await run(["view", "5"]);
+    expect(out.cliente).toBe("Cliente S.A.");
+    expect((out.imputaciones as { concepto: string }[]).map((i) => i.concepto)).toEqual(["cheque_3ros", "cliente"]);
+    expect(out.deleted).toBe("2026-12-11");
+    expect(calls.map((c) => c.path)).toEqual(["/cobro/detalle/5", "/asiento/detalle/5"]);
   });
 
   test("a deleted one says so", async () => {
