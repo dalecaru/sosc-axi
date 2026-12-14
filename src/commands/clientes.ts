@@ -78,11 +78,11 @@ async function run(args: string[]) {
     const seen = new Set<string>();
     for (let p = 1, total = 1; p <= total; p++) {
       if (p > 50)
-        throw new AxiError(`The ${side} list has more than 50 pages; cannot label rows`, "API_ERROR", [
+        throw new AxiError(`The ${side} list has more than 50 pages (2,500 rows); cannot label rows`, "API_ERROR", [
           "Run with `--tipo cliente` or `--tipo proveedor` instead",
         ]);
       const page = await api<{ paginas?: number; items?: Clipro[] }>(
-        `/cliente/listado?pagina=${p}&registros=500&${side}=true`,
+        `/cliente/listado?pagina=${p}&registros=50&${side}=true`,
         { token: jwtc, usuario },
       );
       const rows = Array.isArray(page?.items) ? page.items : [];

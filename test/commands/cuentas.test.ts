@@ -47,6 +47,24 @@ test("empty chart", async () => {
   expect(await cuentas.run([], undefined)).toEqual({ cuentas: "0 cuentas" });
 });
 
+test("warns when the API returns 500 rows, even if filtering removes them", async () => {
+  loggedIn();
+  const items = [
+    { id: null, rubro: "01.01." },
+    ...Array.from({ length: 499 }, (_, id) => ({ id, arbol: "01.01", cuenta: "Caja", rubro: "Fondos" })),
+  ];
+  mockApi({ "GET /cuentacontable/listado": { items } });
+  const help = ["The API returned 500 rows; the list may be truncated"];
+  expect(await cuentas.run(["Caja"], undefined)).toMatchObject({ count: "499 cuentas", help });
+  expect(await cuentas.run(["nada"], undefined)).toEqual({ cuentas: "0 cuentas matching nada", help });
+});
+
+test("does not warn when the API returns fewer than 500 rows", async () => {
+  loggedIn();
+  mockApi({ "GET /cuentacontable/listado": { items: Array.from({ length: 499 }, () => ({ id: null })) } });
+  expect(await cuentas.run([], undefined)).toEqual({ cuentas: "0 cuentas" });
+});
+
 const cuenta = (id: number, arbol: string, nombre: string, rubro: string) => ({
   id,
   arbol,

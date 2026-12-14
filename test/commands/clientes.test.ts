@@ -20,8 +20,8 @@ test("lists clientes and proveedores by default, labeling each row's tipo", asyn
         { id: 8, cuit: "20111111112", clipro: "Juan" },
       ],
     },
-    "GET /cliente/listado?pagina=1&registros=500&cliente=true": { paginas: 1, items: [{ id: 8 }] },
-    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 1, items: [{ id: 7 }] },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1, items: [{ id: 8 }] },
+    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [{ id: 7 }] },
   });
   const out = (await clientes.run([], undefined)) as Record<string, unknown>;
   expect(calls.map((c) => c.auth)).toEqual(["Bearer jwtc-11", "Bearer jwtc-11", "Bearer jwtc-11"]);
@@ -46,9 +46,9 @@ test("labels ambos for ids in both lists, even when they sit on different pages"
         { id: 4, cuit: "2", clipro: "Prov" },
       ],
     },
-    "GET /cliente/listado?pagina=1&registros=500&cliente=true": { paginas: 2, items: [{ id: 1 }] },
-    "GET /cliente/listado?pagina=2&registros=500&cliente=true": { paginas: 2, items: [{ id: 3 }] },
-    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 1, items: [{ id: 3 }, { id: 4 }] },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 2, items: [{ id: 1 }] },
+    "GET /cliente/listado?pagina=2&registros=50&cliente=true": { paginas: 2, items: [{ id: 3 }] },
+    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [{ id: 3 }, { id: 4 }] },
   });
   const out = (await clientes.run(["--pagina", "2", "--registros", "2"], undefined)) as Record<string, unknown>;
   expect(out.clientes).toEqual([
@@ -64,9 +64,9 @@ test("stops paging a side list at its first empty page, whatever paginas claims"
       paginas: 1,
       items: [{ id: 5, cuit: "1", clipro: "Ana" }],
     },
-    "GET /cliente/listado?pagina=1&registros=500&cliente=true": { paginas: 1e9, items: [{ id: 5 }] },
-    "GET /cliente/listado?pagina=2&registros=500&cliente=true": { paginas: 1e9, items: [] },
-    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 1, items: [] },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1e9, items: [{ id: 5 }] },
+    "GET /cliente/listado?pagina=2&registros=50&cliente=true": { paginas: 1e9, items: [] },
+    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [] },
   });
   const out = (await clientes.run([], undefined)) as Record<string, unknown>;
   expect(out.clientes).toEqual([{ id: "5", cuit: "1", nombre: "Ana", tipo: "cliente" }]);
@@ -80,8 +80,8 @@ test("fails instead of guessing a tipo for a row in neither side list", async ()
       paginas: 1,
       items: [{ id: 5, cuit: "1", clipro: "Gone" }],
     },
-    "GET /cliente/listado?pagina=1&registros=500&cliente=true": { paginas: 1, items: [{ id: 6 }] },
-    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 1, items: [{ id: 7 }] },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1, items: [{ id: 6 }] },
+    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [{ id: 7 }] },
   });
   const error = await expectAxiError(clientes.run([], undefined), "API_ERROR", "neither");
   expect(error.suggestions.join()).toContain("--tipo");
@@ -91,7 +91,7 @@ test("gives up after 50 pages of a side list instead of mislabeling rows", async
   loggedIn();
   const endless = Object.fromEntries(
     Array.from({ length: 51 }, (_, i) => [
-      `GET /cliente/listado?pagina=${i + 1}&registros=500&cliente=true`,
+      `GET /cliente/listado?pagina=${i + 1}&registros=50&cliente=true`,
       { paginas: 1e9, items: [{ id: i }] },
     ]),
   );
@@ -100,12 +100,12 @@ test("gives up after 50 pages of a side list instead of mislabeling rows", async
       paginas: 1,
       items: [{ id: 5, cuit: "1", clipro: "Ana" }],
     },
-    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 1, items: [] },
+    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [] },
     ...endless,
   });
-  const error = await expectAxiError(clientes.run([], undefined), "API_ERROR", "more than 50 pages");
+  const error = await expectAxiError(clientes.run([], undefined), "API_ERROR", "more than 50 pages (2,500 rows)");
   expect(error.suggestions.join()).toContain("--tipo");
-  expect(calls.filter((c) => c.path.endsWith("registros=500&cliente=true"))).toHaveLength(50);
+  expect(calls.filter((c) => c.path.endsWith("registros=50&cliente=true"))).toHaveLength(50);
 });
 
 test("--tipo proveedor asks only for proveedores and labels them so", async () => {
@@ -270,8 +270,8 @@ test("a side list with an empty body or no items array ends there", async () => 
       paginas: 1,
       items: [{ id: 5, cuit: "1", clipro: "Ana" }],
     },
-    "GET /cliente/listado?pagina=1&registros=500&cliente=true": new Response(""),
-    "GET /cliente/listado?pagina=1&registros=500&proveedor=true": { paginas: 2, items: {} },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": new Response(""),
+    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 2, items: {} },
   });
   await expectAxiError(clientes.run([], undefined), "API_ERROR", "Row 5 is in neither");
 });

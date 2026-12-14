@@ -41,8 +41,10 @@ async function run(args: string[]) {
   const busca = fold(positionals[0] ?? "");
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const res = await api<{ items?: Cuenta[] }>("/cuentacontable/listado", { token: jwtc, usuario });
+  const items = Array.isArray(res?.items) ? res.items : [];
+  const warning = items.length === 500 ? { help: ["The API returned 500 rows; the list may be truncated"] } : {};
   // Rows without id are rubro headings, not cuentas; each cuenta names its rubro anyway.
-  const rows = (Array.isArray(res?.items) ? res.items : [])
+  const rows = items
     .filter((c) => c.id != null)
     .map((c) => {
       const codigo = str(c.arbol);
@@ -50,8 +52,8 @@ async function run(args: string[]) {
     })
     .filter((c) => fold(`${c.codigo} ${c.cuenta} ${c.rubro}`).includes(busca));
 
-  if (!rows.length) return { cuentas: busca ? `0 cuentas matching ${positionals[0]}` : "0 cuentas" };
-  return { cuit: cuit.cuit, count: `${rows.length} cuentas`, cuentas: rows };
+  if (!rows.length) return { cuentas: busca ? `0 cuentas matching ${positionals[0]}` : "0 cuentas", ...warning };
+  return { cuit: cuit.cuit, count: `${rows.length} cuentas`, cuentas: rows, ...warning };
 }
 
 export const cuentas: Command = {
