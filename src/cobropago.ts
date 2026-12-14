@@ -32,6 +32,7 @@ type Kind = keyof typeof KINDS;
 
 export const writeHelp = (command: Kind) => {
   const { noun, party } = KINDS[command];
+  const document = command === "cobros" ? "venta" : "compra";
   return `       sosc-axi ${command} view <id> [--body] [--usuario <email>]
        sosc-axi ${command} create --file <${noun}.json | -> [--dry-run] [--usuario <email>]
        sosc-axi ${command} update <id> --file <${noun}.json | -> [--dry-run] [--usuario <email>]
@@ -45,11 +46,16 @@ flags:
   --file        JSON body of the ${noun} (PUT /${noun} in the API docs), - reads stdin
   --yes         confirm the delete
   --dry-run     validate and print the request without sending it
-\`view <id> --body > ${noun}.json\` gives a JSON to edit and pass to \`update\` (replaces the whole ${noun})
-or \`create\` (a copy). \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
-JSON: fecha (AAAA-MM-DD), idclipro (${party} id from \`sosc-axi clientes --tipo ${party}\`), idcuenta (main caja or banco cuenta
-from \`sosc-axi cuentas\`), idcentrocosto (\`sosc-axi centroscosto\`), idprovinciaiibb (\`sosc-axi provincias\`),
-memo, referencia, imputaciones[] (fv amount, cuid: caja or banco cuenta id), one per fondo.
+\`view <id> --body > ${noun}.json\` exports JSON for \`update\` or \`create\` (check numero before creating a copy).
+\`update\` preserves fecha, numero, ${party}, centro de costo, memo and moneda when omitted.
+Send the complete imputaciones list: it replaces all previous rows, and omitting it clears them.
+\`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
+JSON fields:
+  fecha (AAAA-MM-DD; defaults to today on create), numero (document number), memo, uniqueid (caller-supplied operation ID)
+  idclipro (${party} id from \`sosc-axi clientes --tipo ${party}\`), idprovinciaiibb (\`sosc-axi provincias\`)
+  idcuenta (main caja or banco cuenta; defaults to company settings), idcentrocosto (company default on create)
+  imputaciones[] (one per fondo: fv amount, optional cuid account ID; defaults to idcuenta)
+  idcomprobante (create only): internal ID of an active ${document} for the same ${party}; invalid links return -14.
 `;
 };
 
@@ -58,13 +64,13 @@ const toBody = (res: Detalle, side: "montodebe" | "montohaber") => {
   const c = res.cabecera ?? {};
   const id = (v: unknown) => (v != null ? Number(v) : undefined);
   return {
-    fecha: str(c.fecha).slice(0, 10),
+    fecha: c.fecha != null ? str(c.fecha).slice(0, 10) : undefined,
+    numero: c.numero != null ? Number(c.numero) : undefined,
     idclipro: id(c.idclipro),
     idcuenta: id(c.idcuenta),
     idcentrocosto: id(c.idcentrocosto),
     idprovinciaiibb: id(c.idprovinciaiibb),
-    memo: scalar(c.memo),
-    referencia: scalar(c.referencia),
+    memo: c.memo ?? undefined,
     imputaciones: (res.imputaciones ?? []).map((i) => ({
       fv: cents(num(i[side])),
       cuid: id(i.idcuenta),
@@ -74,30 +80,34 @@ const toBody = (res: Detalle, side: "montodebe" | "montohaber") => {
 
 export function problems(v: Record<string, unknown>) {
   const out: string[] = [];
-  if (typeof v.fecha !== "string" || new Date(v.fecha).toJSON()?.slice(0, 10) !== v.fecha) {
+  if (v.fecha !== undefined && (typeof v.fecha !== "string" || new Date(v.fecha).toJSON()?.slice(0, 10) !== v.fecha)) {
     out.push("fecha must be AAAA-MM-DD");
   }
-  for (const k of ["idclipro", "idcuenta", "idcentrocosto"]) {
-    if (!/^\d+$/.test(scalar(v[k]))) out.push(`${k} must be a numeric id`);
+  for (const k of ["idclipro", "idcuenta", "idcentrocosto", "idprovinciaiibb", "idcomprobante"]) {
+    if (v[k] != null && !/^\d+$/.test(scalar(v[k]))) out.push(`${k} must be a numeric id`);
   }
-  if (v.idprovinciaiibb != null && !/^\d+$/.test(scalar(v.idprovinciaiibb))) {
-    out.push("idprovinciaiibb must be a numeric id");
-  }
-  for (const k of ["memo", "referencia"]) {
+  if (v.numero != null && !Number.isInteger(v.numero)) out.push("numero must be an integer");
+  for (const k of ["memo", "uniqueid"]) {
     if (v[k] != null && typeof v[k] !== "string") out.push(`${k} must be a string`);
   }
-  const rows = Array.isArray(v.imputaciones) ? (v.imputaciones as unknown[]) : [];
-  if (!rows.length) out.push("imputaciones must be a non-empty array");
-  rows.forEach((m, i) => {
-    if (!isObject(m)) {
-      out.push(`imputaciones[${i}] must be an object`);
-      return;
-    }
-    if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
-    const fv = amount(m.fv);
-    if (!(fv > 0)) out.push(`imputaciones[${i}].fv must be a positive amount`);
-    else if (cents(fv) !== fv) out.push(`imputaciones[${i}].fv must have at most 2 decimals`);
-  });
+  // Live PUT probes confirmed that neither endpoint persists referencia (issue #77).
+  if ("referencia" in v) out.push("referencia is not supported; use memo instead");
+  const rows = v.imputaciones;
+  if (rows !== undefined && !Array.isArray(rows)) out.push("imputaciones must be an array");
+  if (Array.isArray(rows)) {
+    rows.forEach((m, i) => {
+      if (!isObject(m)) {
+        out.push(`imputaciones[${i}] must be an object`);
+        return;
+      }
+      if (m.cuid != null && !/^\d+$/.test(scalar(m.cuid))) {
+        out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+      }
+      const fv = amount(m.fv);
+      if (!(fv > 0)) out.push(`imputaciones[${i}].fv must be a positive amount`);
+      else if (cents(fv) !== fv) out.push(`imputaciones[${i}].fv must have at most 2 decimals`);
+    });
+  }
   const huge = nonFinite(v);
   if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
   return out;
@@ -106,9 +116,10 @@ export function problems(v: Record<string, unknown>) {
 export function cobropago(command: Kind) {
   const { noun, path, party, op, side, listado: base } = KINDS[command];
 
-  const read = (file: string | undefined, example: string) => {
+  const read = (file: string | undefined, example: string, updating = false) => {
     const body = readBody(file, noun, example);
     const errors = problems(body);
+    if (updating && "idcomprobante" in body) errors.push("idcomprobante is only supported on create");
     if (errors.length) throw new AxiError(`invalid ${noun}: ${errors.join("; ")}`, "VALIDATION_ERROR");
     return body;
   };
@@ -178,7 +189,7 @@ export function cobropago(command: Kind) {
       1,
     );
     const id = comprobanteId(command, "update", positionals[0]);
-    const body = read(values.file, `sosc-axi ${command} update ${id} --file ${noun}.json --dry-run`);
+    const body = read(values.file, `sosc-axi ${command} update ${id} --file ${noun}.json --dry-run`, true);
     if (values["dry-run"]) return { request: `PUT ${path}/${id} (dry run, nothing sent)`, body };
     const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
     if (await guard(id, jwtc, usuario)) {
