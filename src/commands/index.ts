@@ -17,6 +17,7 @@ import { login } from "./login.ts";
 import { logout } from "./logout.ts";
 import { mayor } from "./mayor.ts";
 import { modificadores } from "./modificadores.ts";
+import { movimientos } from "./movimientos.ts";
 import { pagos } from "./pagos.ts";
 import { productos } from "./productos.ts";
 import { provincias } from "./provincias.ts";
@@ -56,6 +57,7 @@ export const COMMANDS: Command[] = [
   iva,
   eventanilla,
   asientos,
+  movimientos,
   mayor,
   sumasysaldos,
   clientes,

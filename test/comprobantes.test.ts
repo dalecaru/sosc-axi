@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   amount,
+  asientoBody,
   asientoDetalle,
+  asientoProblems,
   createComprobante,
   detalle,
   listado,
@@ -462,5 +464,52 @@ describe("asientoDetalle", () => {
     const e = await expectAxiError(asientoDetalle("2", "cobros", "t", "u"), "NOT_FOUND", "cobro 2 not found");
     expect(e.suggestions).toEqual(["Run `sosc-axi cobros` to list ids"]);
     await expectAxiError(asientoDetalle("3", "cobros", "t", "u"), "AUTH_REQUIRED");
+  });
+});
+
+describe("asientoProblems and asientoBody", () => {
+  const body = {
+    fecha: "2026-10-08",
+    imputaciones: [
+      { cuid: 310, fd: "25000.50" },
+      { cuid: "301", fh: 25000.5, pf: "untouched" },
+    ],
+  };
+
+  test("accepts a balanced body and lists every problem of a bad one", () => {
+    expect(asientoProblems(body)).toEqual([]);
+    expect(asientoProblems({ fecha: "x", memo: 1, idcentrocosto: "a", imputaciones: [{ cuid: 1, fd: 1 }] })).toEqual([
+      "fecha must be AAAA-MM-DD",
+      "memo must be a string",
+      "idcentrocosto must be a numeric id",
+      "imputaciones must be an array of at least 2",
+      "debe 1 and haber 0 must match",
+    ]);
+    const memo = (m: unknown) => ({
+      ...body,
+      imputaciones: [{ ...body.imputaciones[0], memo: m }, body.imputaciones[1]],
+    });
+    expect(asientoProblems(memo({ note: "bank ref" }))).toEqual(["imputaciones[0].memo must be a string"]);
+    expect(asientoProblems(memo(null))).toEqual([]);
+    expect(asientoProblems(memo("bank ref"))).toEqual([]);
+  });
+
+  test("the body of a detalle passes validation", () => {
+    const out = asientoBody({
+      cabecera: { fecha: "2026-10-08T03:00:00.000Z", memo: null },
+      imputaciones: [
+        { idcuenta: 310, montodebe: 1, montohaber: 0 },
+        { idcuenta: 301, montodebe: 0, montohaber: 1 },
+      ],
+    });
+    expect(out).toEqual({
+      fecha: "2026-10-08",
+      memo: "",
+      imputaciones: [
+        { cuid: "310", fd: 1, fh: 0 },
+        { cuid: "301", fd: 0, fh: 1 },
+      ],
+    });
+    expect(asientoProblems(out)).toEqual([]);
   });
 });

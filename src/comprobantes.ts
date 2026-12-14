@@ -335,7 +335,8 @@ export function readBody(file: string | undefined, noun: string, example: string
 
 /**
  * `PUT {path}` without an id creates. No response schema is published, so the new id is read from `idKeys`.
- * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice.
+ * Errors suggest retrying with the body's uniqueid, which the API uses to avoid creating twice; with
+ * `uniqueid: false` (no such dedupe) they suggest only `check`, never a plain retry, unless the API refused the login.
  */
 export async function createComprobante(opts: {
   path: string;
@@ -344,12 +345,13 @@ export async function createComprobante(opts: {
   idKeys: string[];
   /** Suggestion for checking whether it was created after all. */
   check: string;
+  uniqueid?: false;
   token: string;
   usuario: string;
 }) {
   const { path, noun, body } = opts;
   const retry =
-    typeof body.uniqueid === "string"
+    opts.uniqueid !== false && typeof body.uniqueid === "string"
       ? [`Retry with "uniqueid": "${body.uniqueid}" in the JSON so the ${noun} is not created twice`]
       : [];
   let res: Record<string, unknown>;
@@ -359,7 +361,9 @@ export async function createComprobante(opts: {
       {};
   } catch (error) {
     const e = error as AxiError;
-    throw new AxiError(e.message, e.code, [...e.suggestions, ...retry]);
+    // Without a uniqueid dedupe a blind retry can book it twice, so the check replaces api()'s "retry" hints.
+    const ambiguous = opts.uniqueid === false && e.code !== "AUTH_REQUIRED";
+    throw new AxiError(e.message, e.code, ambiguous ? [opts.check] : [...e.suggestions, ...retry]);
   }
   const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
   if (!id) {
@@ -382,7 +386,7 @@ export const amount = (v: unknown) =>
  */
 export async function asientoDetalle(
   id: string,
-  command: "asientos" | "compras" | "cobros" | "pagos",
+  command: "asientos" | "compras" | "cobros" | "pagos" | "movimientos",
   token: string,
   usuario: string,
 ): Promise<Detalle> {
@@ -397,6 +401,63 @@ export async function asientoDetalle(
     }
     throw error;
   }
+}
+
+/** An asiento or movimiento detalle as its PUT body: same data, other names (idcuenta is cuid, montodebe fd, montohaber fh). */
+export const asientoBody = (res: Detalle) => {
+  const c = res.cabecera ?? {};
+  return {
+    fecha: str(c.fecha).slice(0, 10),
+    memo: str(c.memo),
+    ...(c.idcentrocosto != null ? { idcentrocosto: str(c.idcentrocosto) } : {}),
+    ...(c.idprovinciaiibb != null ? { idprovinciaiibb: str(c.idprovinciaiibb) } : {}),
+    imputaciones: (res.imputaciones ?? []).map((i) => ({
+      cuid: str(i.idcuenta),
+      fd: cents(num(i.montodebe)),
+      fh: cents(num(i.montohaber)),
+      ...(str(i.memo) ? { memo: str(i.memo) } : {}),
+    })),
+  };
+};
+
+/** Validation of the PUT /asiento and PUT /movimiento bodies: balanced imputaciones, each on one side. */
+export function asientoProblems(v: Record<string, unknown>) {
+  const out: string[] = [];
+  if (typeof v.fecha !== "string" || new Date(v.fecha).toJSON()?.slice(0, 10) !== v.fecha) {
+    out.push("fecha must be AAAA-MM-DD");
+  }
+  if (v.memo != null && typeof v.memo !== "string") out.push("memo must be a string");
+  for (const k of ["idcentrocosto", "idprovinciaiibb"]) {
+    if (v[k] != null && !/^\d+$/.test(scalar(v[k]))) out.push(`${k} must be a numeric id`);
+  }
+  const rows = Array.isArray(v.imputaciones) ? (v.imputaciones as unknown[]) : [];
+  if (rows.length < 2) out.push("imputaciones must be an array of at least 2");
+  let debe = 0;
+  let haber = 0;
+  rows.forEach((m, i) => {
+    if (!isObject(m)) {
+      out.push(`imputaciones[${i}] must be an object`);
+      return;
+    }
+    if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    if (m.memo != null && typeof m.memo !== "string") out.push(`imputaciones[${i}].memo must be a string`);
+    const fd = m.fd == null ? 0 : amount(m.fd);
+    const fh = m.fh == null ? 0 : amount(m.fh);
+    if (!(fd >= 0 && fh >= 0) || fd > 0 === fh > 0) {
+      out.push(`imputaciones[${i}] needs either fd or fh, a positive amount`);
+      return;
+    }
+    if (cents(fd) !== fd || cents(fh) !== fh) {
+      out.push(`imputaciones[${i}] amount must have at most 2 decimals`);
+      return;
+    }
+    debe += Math.round(fd * 100);
+    haber += Math.round(fh * 100);
+  });
+  if (debe !== haber) out.push(`debe ${debe / 100} and haber ${haber / 100} must match`);
+  const huge = nonFinite(v);
+  if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
+  return out;
 }
 
 /**
@@ -491,6 +552,7 @@ export function facturaProblems(v: Record<string, unknown>, kind: "venta" | "com
     // A compra imputacion books its imputa rows (concepto i, alicuota a, amount v) on its cuenta (cuid); a row's
     // own cuid overrides it. The API books rows without one on the first imputacion's cuid.
     if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    if (m.memo != null && typeof m.memo !== "string") out.push(`imputaciones[${i}].memo must be a string`);
     const rows = Array.isArray(m.imputa) ? (m.imputa as unknown[]) : [];
     if (!rows.length) out.push(`imputaciones[${i}].imputa must be a non-empty array`);
     rows.forEach((r, j) => {
