@@ -27,17 +27,22 @@ type Comunicacion = {
   mensaje?: unknown;
 };
 
+const day = (flag: string, value: string) => {
+  if (!/^\d{4}-/.test(value)) throw new AxiError(`--${flag} must be AAAA-MM-DD`, "VALIDATION_ERROR");
+  return date(flag, value);
+};
+
 async function run(args: string[]) {
   const { values } = parse("eventanilla", args, {
     desde: { type: "string" },
     hasta: { type: "string" },
     usuario: { type: "string" },
   });
-  const hasta = date("hasta", values.hasta ?? new Date().toLocaleDateString("sv-SE"));
+  const hasta = day("hasta", values.hasta ?? new Date().toLocaleDateString("sv-SE"));
   if (hasta >= "9999-12-31") throw new AxiError("--hasta must be before 9999-12-31", "VALIDATION_ERROR");
   const ago = new Date(`${hasta}T00:00:00Z`);
   ago.setUTCDate(ago.getUTCDate() - 30);
-  const desde = date("desde", values.desde ?? ago.toISOString().slice(0, 10));
+  const desde = day("desde", values.desde ?? ago.toISOString().slice(0, 10));
   const query = new URLSearchParams({ desde, hasta: nextDay(hasta) });
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
