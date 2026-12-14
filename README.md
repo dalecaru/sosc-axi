@@ -87,14 +87,16 @@ Each venta gets a `uniqueid` (a fresh UUID unless the JSON has one), so retrying
 
 ## Recording cobros and pagos
 
-`cobros` and `pagos` record money in from a cliente and money out to a proveedor, from a JSON body shaped like `PUT /cobro` (or `/pago`) in the [API docs](#api-spec). `idcuenta` is the main caja or banco cuenta, and `imputaciones` split the amount across fondos (`fv` amount, `cuid` cuenta id):
+`cobros` and `pagos` record money in from a cliente and money out to a proveedor, from a JSON body shaped like `PUT /cobro` (or `/pago`) in the [API docs](#api-spec). `idcuenta` is the main caja or banco cuenta and defaults to the company setting. `imputaciones` split the amount across fondos (`fv` amount, `cuid` cuenta id, defaulting to `idcuenta`):
 
 ```sh
 sosc-axi cobros view 983287243 --body > cobro.json   # as the JSON create and update take
 sosc-axi cobros create --file cobro.json --dry-run   # validate and show the request, send nothing
-sosc-axi pagos update 973955919 --file pago.json     # replace it with the whole JSON
+sosc-axi pagos update 973955919 --file pago.json     # replaces the full imputaciones list
 sosc-axi pagos delete 973955919 --yes                # marks it deleted; a second delete is a no-op
 ```
+
+`update` keeps the existing date, number, cliente/proveedor, centro de costo, memo and currency if omitted. The CLI requires a non-empty `imputaciones` list on both `create` and `update`. On `update`, send the complete list: it replaces every previous row. The raw API clears those rows if the list is omitted; the CLI rejects that request. On `create`, `idcomprobante` can link a cobro to a venta or a pago to a compra for the same cliente or proveedor.
 
 `update` and `delete` check the id is a cobro (or a pago) first. `delete` marks it deleted: listings leave it out, `view` shows it with the date, and `update` refuses it.
 

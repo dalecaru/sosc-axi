@@ -23,7 +23,7 @@ const COBRO = {
   idcuenta: "14389570",
   idcentrocosto: 51106,
   memo: "",
-  referencia: "sosc-axi test",
+  numero: 4913,
   imputaciones: [
     { fv: "1.50", cuid: "14389570" },
     { fv: 2, cuid: 14389571 },
@@ -44,7 +44,7 @@ const COBRO_DETALLE = {
     idprovinciaiibb: null,
     idcentrocosto: 208659,
     memo: "",
-    referencia: null,
+    referencia: "read-only",
   },
   imputaciones: [{ identificador: "cobro", montodebe: 667087.96, montohaber: 0, idcuenta: 14389570 }],
 };
@@ -57,9 +57,15 @@ const file = (body: unknown) => {
   return path;
 };
 
-test("help names the party and the noun", () => {
-  expect(writeHelp("cobros")).toContain("sosc-axi clientes");
-  expect(writeHelp("pagos")).toContain("pago.json");
+test.each([
+  ["cobros", "venta", "cliente"],
+  ["pagos", "compra", "proveedor"],
+] as const)("%s help explains create links and what update replaces", (command, document, party) => {
+  const help = writeHelp(command);
+  expect(help).toContain(`idcomprobante (create only): internal ID of an active ${document} for the same ${party}`);
+  expect(help).toContain("Both create and update require a non-empty imputaciones list");
+  expect(help).toContain("it replaces all previous rows");
+  expect(help).not.toContain("referencia");
 });
 
 test("lists through the listado", async () => {
@@ -115,28 +121,27 @@ describe("view", () => {
       idcuenta: 14389570,
       idcentrocosto: 208659,
       memo: "",
-      referencia: "",
+      numero: 4913,
       imputaciones: [{ fv: 667087.96, cuid: 14389570 }],
     });
     await cobros(["update", "983287243", "--file", file(body)]);
     expect(calls.at(-1)).toMatchObject({ method: "PUT", body });
   });
 
-  test("--body of a pago takes the haber side and keeps memo and referencia as stored", async () => {
+  test("--body of a pago takes the haber side and omits fields missing from detail", async () => {
     loggedIn();
     mockApi({
       "GET /pago/detalle/5": {
         cabecera: { memo: " nota\n", referencia: "ref ", idprovinciaiibb: "19" },
-        imputaciones: [{ montodebe: 3, montohaber: 10.5, idcuenta: "1" }],
+        imputaciones: [{ montodebe: 3, montohaber: 10.5, idcuenta: null }],
       },
     });
     const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
     await pagos(["view", "5", "--body"]);
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
     stdout.mockRestore();
-    expect(body.imputaciones).toEqual([{ fv: 10.5, cuid: 1 }]);
-    expect(body.idprovinciaiibb).toBe(19);
-    expect([body.memo, body.referencia]).toEqual([" nota\n", "ref "]);
+    expect(body).toEqual({ memo: " nota\n", idprovinciaiibb: 19, imputaciones: [{ fv: 10.5 }] });
+    expect(problems(body)).toEqual([]);
   });
 
   test("--body of an unknown id is NOT_FOUND; other errors pass through", async () => {
@@ -155,23 +160,18 @@ describe("view", () => {
 });
 
 describe("validation", () => {
-  test("accepts the minimal body", () => {
-    expect(problems(COBRO)).toEqual([]);
-    expect(problems({ ...COBRO, idprovinciaiibb: 19, memo: undefined, referencia: undefined })).toEqual([]);
-  });
-
   test.each([
     [{ fecha: "2026-02-30" }, "fecha must be AAAA-MM-DD"],
-    [{ idclipro: undefined }, "idclipro must be a numeric id"],
     [{ idcuenta: "x" }, "idcuenta must be a numeric id"],
-    [{ idcentrocosto: null }, "idcentrocosto must be a numeric id"],
+    [{ idcentrocosto: "x" }, "idcentrocosto must be a numeric id"],
     [{ idprovinciaiibb: "CABA" }, "idprovinciaiibb must be a numeric id"],
     [{ memo: 1 }, "memo must be a string"],
-    [{ referencia: [] }, "referencia must be a string"],
-    [{ imputaciones: [] }, "imputaciones must be a non-empty array"],
+    [{ idcomprobante: "x" }, "idcomprobante must be a numeric id"],
+    [{ numero: 1.5 }, "numero must be an integer"],
+    [{ uniqueid: 1 }, "uniqueid must be a string"],
     [{ imputaciones: "x" }, "imputaciones must be a non-empty array"],
     [{ imputaciones: [1] }, "imputaciones[0] must be an object"],
-    [{ imputaciones: [{ fv: 1 }] }, "imputaciones[0].cuid must be a cuenta id (sosc-axi cuentas)"],
+    [{ imputaciones: [{}] }, "imputaciones[0].fv must be a positive amount"],
     [{ imputaciones: [{ fv: 0, cuid: 1 }] }, "imputaciones[0].fv must be a positive amount"],
     [{ imputaciones: [{ fv: "-1", cuid: 1 }] }, "imputaciones[0].fv must be a positive amount"],
     [{ imputaciones: [{ fv: 1.005, cuid: 1 }] }, "imputaciones[0].fv must have at most 2 decimals"],
@@ -179,17 +179,37 @@ describe("validation", () => {
   ])("rejects %j", (patch, message) => {
     expect(problems({ ...COBRO, ...patch }).join("; ")).toContain(message);
   });
+
+  test.each(["cobros", "pagos"] as const)(
+    "%s rejects missing and empty imputaciones before any request",
+    async (kind) => {
+      loggedIn();
+      const calls = mockApi({});
+      const command = cobropago(kind);
+      for (const body of [{}, { memo: "new memo" }, { imputaciones: [] }]) {
+        const flags = ["--file", file(body)];
+        for (const args of [
+          ["create", ...flags],
+          ["update", "5", ...flags],
+        ]) {
+          await expectAxiError(command(args), "VALIDATION_ERROR", "imputaciones must be a non-empty array");
+        }
+      }
+      expect(calls).toEqual([]);
+    },
+  );
 });
 
 describe("create", () => {
   test("PUTs the cobro and reports the new id", async () => {
     loggedIn();
     const calls = mockApi({ "PUT /cobro": { id: 7 } });
-    expect(await run(["create", "--file", file(COBRO)])).toEqual({
+    const body = { ...COBRO, idcomprobante: 201, uniqueid: "sosc-axi-test" };
+    expect(await run(["create", "--file", file(body)])).toEqual({
       cobro: "created 7",
       help: ["Run `sosc-axi cobros view 7` to check it"],
     });
-    expect(calls[0]).toMatchObject({ method: "PUT", auth: "Bearer jwtc-11", body: COBRO });
+    expect(calls[0]).toMatchObject({ method: "PUT", auth: "Bearer jwtc-11", body });
   });
 
   test("--dry-run validates and sends nothing", async () => {
@@ -198,31 +218,57 @@ describe("create", () => {
       request: "PUT /cobro (dry run, nothing sent)",
       body: COBRO,
     });
-    await expectAxiError(run(["create", "--file", file({})]), "VALIDATION_ERROR", "invalid cobro: fecha");
+    await expectAxiError(
+      run(["create", "--file", file({ ...COBRO, referencia: "ref" }), "--dry-run"]),
+      "VALIDATION_ERROR",
+      "referencia is not supported; use memo instead",
+    );
     await expectAxiError(run(["create"]), "VALIDATION_ERROR", "--file is required");
     expect(calls).toEqual([]);
   });
 
-  test("a pago PUTs /pago", async () => {
+  test("a pago can omit the fields that have server defaults", async () => {
     loggedIn();
-    mockApi({ "PUT /pago": { id: "8" } });
-    expect((await (pagos(["create", "--file", file(COBRO)]) as Promise<Record<string, unknown>>)).pago).toBe(
-      "created 8",
+    const body = { imputaciones: [{ fv: 1 }] };
+    const calls = mockApi({ "PUT /pago": { id: "8" } });
+    expect(await pagos(["create", "--file", file(body)])).toMatchObject({ pago: "created 8" });
+    expect(calls[0]?.body).toEqual(body);
+  });
+
+  test("an invalid compra link is rejected by the API", async () => {
+    loggedIn();
+    mockApi({ "PUT /pago": { id: -14, error: "Error: idcomprobante inválido" } });
+    await expectAxiError(
+      pagos(["create", "--file", file({ ...COBRO, idcomprobante: 123 })]),
+      "API_ERROR",
+      "idcomprobante is invalid",
     );
   });
 });
 
 describe("update and delete", () => {
-  test("update PUTs the whole cobro after checking it is one", async () => {
+  test("update sends only the supplied fields when imputaciones is non-empty", async () => {
     loggedIn();
+    const body = { imputaciones: [{ fv: 12 }] };
     const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { id: 5 } });
-    expect((await run(["update", "5", "--file", file(COBRO)])).cobro).toBe("updated 5");
-    expect(calls[1]).toMatchObject({ method: "PUT", body: COBRO });
+    expect((await run(["update", "5", "--file", file(body)])).cobro).toBe("updated 5");
+    expect(calls.map((call) => call.method)).toEqual(["GET", "PUT"]);
+    expect(calls[1]?.body).toEqual(body);
   });
 
   test("update validates, and --dry-run sends nothing", async () => {
     const calls = mockApi({});
     await expectAxiError(run(["update", "5", "--file", file({ ...COBRO, fecha: "" })]), "VALIDATION_ERROR", "fecha");
+    await expectAxiError(
+      run(["update", "5", "--file", file({ ...COBRO, idcomprobante: 123 }), "--dry-run"]),
+      "VALIDATION_ERROR",
+      "idcomprobante is only supported on create",
+    );
+    await expectAxiError(
+      run(["update", "5", "--file", file({ ...COBRO, referencia: "ref" })]),
+      "VALIDATION_ERROR",
+      "referencia is not supported",
+    );
     expect(await run(["update", "5", "--file", file(COBRO), "--dry-run"])).toEqual({
       request: "PUT /cobro/5 (dry run, nothing sent)",
       body: COBRO,
@@ -323,7 +369,7 @@ describe("contract details", () => {
     await run(["view", "3", "--body"]);
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
     stdout.mockRestore();
-    expect(body).toEqual({ fecha: "", memo: "", referencia: "", imputaciones: [] });
+    expect(body).toEqual({ imputaciones: [] });
     expect(calls[0]!.auth).toBe("Bearer jwtc-11");
   });
 
