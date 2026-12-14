@@ -543,15 +543,15 @@ describe("asientoProblems and asientoBody", () => {
       cabecera: { fecha: "2026-10-08T03:00:00.000Z", memo: null },
       imputaciones: [
         { idcuenta: 310, montodebe: 1, montohaber: 0 },
-        { idcuenta: 301, montodebe: 0, montohaber: 1 },
+        { idcuenta: "301", montodebe: 0, montohaber: 1 },
       ],
     });
     expect(out).toEqual({
       fecha: "2026-10-08",
       memo: "",
       imputaciones: [
-        { cuid: "310", fd: 1, fh: 0 },
-        { cuid: "301", fd: 0, fh: 1 },
+        { cuid: 310, fd: 1, fh: 0 },
+        { cuid: 301, fd: 0, fh: 1 },
       ],
     });
     expect(asientoProblems(out)).toEqual([]);

@@ -56,7 +56,7 @@ memo, referencia, imputaciones[] (fv amount, cuid: caja or banco cuenta id), one
 /** The /cobro or /pago detalle as the PUT body: imputaciones are the fondo rows, booked on debe for cobros, haber for pagos. */
 const toBody = (res: Detalle, side: "montodebe" | "montohaber") => {
   const c = res.cabecera ?? {};
-  const id = (v: unknown) => (v != null ? str(v) : undefined);
+  const id = (v: unknown) => (v != null ? Number(v) : undefined);
   return {
     fecha: str(c.fecha).slice(0, 10),
     idclipro: id(c.idclipro),
@@ -67,7 +67,7 @@ const toBody = (res: Detalle, side: "montodebe" | "montohaber") => {
     referencia: scalar(c.referencia),
     imputaciones: (res.imputaciones ?? []).map((i) => ({
       fv: cents(num(i[side])),
-      cuid: str(i.idcuenta),
+      cuid: id(i.idcuenta),
     })),
   };
 };

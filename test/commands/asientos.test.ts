@@ -167,20 +167,24 @@ const file = (body: unknown) => {
 };
 const run = (args: string[]) => asientos.run(args, undefined) as Promise<Record<string, unknown>>;
 
-test("view --body prints the detalle as the PUT body", async () => {
+test("view --body exports integer IDs that update sends unchanged", async () => {
   loggedIn();
-  mockApi({ "GET /asiento/detalle/960419085": DETALLE });
+  const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "PUT /asiento/5": { id: 5 } });
   const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
-  expect(await asientos.run(["view", "960419085", "--body"], undefined)).toBe("");
-  expect(JSON.parse(String(stdout.mock.calls[0]![0]))).toEqual({
+  expect(await asientos.run(["view", "5", "--body"], undefined)).toBe("");
+  const body = JSON.parse(String(stdout.mock.calls[0]![0]));
+  stdout.mockRestore();
+  expect(body).toEqual({
     fecha: "2026-10-20",
     memo: "",
-    idcentrocosto: "0",
+    idcentrocosto: 0,
     imputaciones: [
-      { cuid: "14389570", fd: 100.5, fh: 0, memo: "fila 1" },
-      { cuid: "14389572", fd: 0, fh: 100.5 },
+      { cuid: 14389570, fd: 100.5, fh: 0, memo: "fila 1" },
+      { cuid: 14389572, fd: 0, fh: 100.5 },
     ],
   });
+  await run(["update", "5", "--file", file(body)]);
+  expect(calls.at(-1)).toMatchObject({ method: "PUT", body: { ...body, idcomprobante: "5" } });
 });
 
 describe("create", () => {
@@ -199,10 +203,10 @@ describe("create", () => {
     const body = {
       fecha: "2026-10-20",
       memo: "",
-      idcentrocosto: "0",
+      idcentrocosto: 0,
       imputaciones: [
-        { cuid: "1", fd: 100.5, fh: 0 },
-        { cuid: "2", fd: 0, fh: 100.5 },
+        { cuid: 1, fd: 100.5, fh: 0 },
+        { cuid: 2, fd: 0, fh: 100.5 },
       ],
     };
     expect((await run(["create", "--file", file(body), "--dry-run"])).request).toBe(
@@ -408,7 +412,7 @@ describe("contract details", () => {
     const bodies = stdout.mock.calls.map((c) => JSON.parse(String(c[0])));
     stdout.mockRestore();
     expect(bodies).toEqual([
-      { fecha: "2026-10-20", memo: "", idprovinciaiibb: "19", imputaciones: [] },
+      { fecha: "2026-10-20", memo: "", idprovinciaiibb: 19, imputaciones: [] },
       { fecha: "", memo: "", imputaciones: [] },
     ]);
   });

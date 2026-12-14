@@ -143,11 +143,11 @@ describe("view", () => {
     expect(JSON.parse(String(stdout.mock.calls[0]![0]))).toEqual({
       fecha: "2025-01-06",
       memo: "",
-      idcentrocosto: "51106",
-      idprovinciaiibb: "19",
+      idcentrocosto: 51106,
+      idprovinciaiibb: 19,
       imputaciones: [
-        { cuid: "14389633", fd: 100.5, fh: 0 },
-        { cuid: "14389570", fd: 0, fh: 100.5, memo: "x" },
+        { cuid: 14389633, fd: 100.5, fh: 0 },
+        { cuid: 14389570, fd: 0, fh: 100.5, memo: "x" },
       ],
     });
     stdout.mockRestore();
