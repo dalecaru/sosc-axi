@@ -38,6 +38,6 @@ export const status: Command = {
   name: "status",
   summary: "Check the session and active CUIT credentials against SOS Contador",
   help,
-  module: "cuit",
+  module: "CUIT",
   run,
 };

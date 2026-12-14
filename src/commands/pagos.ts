@@ -17,6 +17,6 @@ export const pagos: Command = {
   name: "pagos",
   summary: "List payments (money out) of the active CUIT; view, create, update and delete manage them",
   help,
-  module: "pago",
+  module: "Pagos",
   run: cobropago("pagos"),
 };

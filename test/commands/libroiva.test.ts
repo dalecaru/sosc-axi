@@ -105,5 +105,5 @@ test("without a libro hints both", async () => {
 });
 
 test("wraps the libroiva module", () => {
-  expect(libroiva.module).toBe("libroiva");
+  expect(libroiva.module).toEqual(["Libro IVA ventas", "Libro IVA compras"]);
 });

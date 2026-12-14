@@ -37,6 +37,6 @@ export const actividades: Command = {
   name: "actividades",
   summary: "Search AFIP actividades",
   help,
-  module: "actividad",
+  module: "Catálogos",
   run,
 };

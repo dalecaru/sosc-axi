@@ -73,6 +73,6 @@ export const sumasysaldos: Command = {
   name: "sumasysaldos",
   summary: "Balance de sumas y saldos (trial balance) of the active CUIT between dates",
   help,
-  module: "sumasysaldos",
+  module: "Sumas y saldos",
   run,
 };

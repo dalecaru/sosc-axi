@@ -143,6 +143,6 @@ export const cuentacorriente: Command = {
   name: "cuentacorriente",
   summary: "Balance per cliente/proveedor of the active CUIT; `--clipro <id>` lists its movements",
   help,
-  module: "cuentacorriente",
+  module: "Cuenta corriente",
   run,
 };

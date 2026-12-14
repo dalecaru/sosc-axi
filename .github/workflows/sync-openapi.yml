@@ -21,6 +21,6 @@ jobs:
       - uses: peter-evans/create-pull-request@v8
         with:
           branch: chore/sync-openapi
-          commit-message: "chore: sync OpenAPI spec with upstream Postman collection"
-          title: "chore: sync OpenAPI spec with upstream Postman collection"
-          body: Automated weekly sync from the official SOS Contador Postman documenter.
+          commit-message: "chore: sync OpenAPI spec with upstream OpenAPI spec"
+          title: "chore: sync OpenAPI spec with upstream OpenAPI spec"
+          body: Automated weekly sync from the official SOS Contador API Comunidad OpenAPI spec.

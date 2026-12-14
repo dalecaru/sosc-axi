@@ -58,6 +58,6 @@ export const cuentas: Command = {
   name: "cuentas",
   summary: "Plan de cuentas (chart of accounts) of the active CUIT, with the tipo of each cuenta",
   help,
-  module: "cuentacontable",
+  module: "Cuentas contables",
   run,
 };

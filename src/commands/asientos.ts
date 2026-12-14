@@ -279,6 +279,6 @@ export const asientos: Command = {
   name: "asientos",
   summary: "List manual asientos (journal entries) of the active CUIT; view, create, update and delete manage them",
   help,
-  module: "asiento",
+  module: "Asientos",
   run: (args) => SUBCOMMANDS.get(args[0]!)?.(args.slice(1)) ?? list(args),
 };

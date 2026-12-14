@@ -90,6 +90,6 @@ export const login: Command = {
   name: "login",
   summary: "Log in a SOS Contador user (multiple accounts supported)",
   help,
-  module: "acceso",
+  module: "Acceso",
   run,
 };

@@ -46,5 +46,5 @@ test("has no view (the API has no recibo detalle)", async () => {
 });
 
 test("wraps the recibo module", () => {
-  expect(recibos.module).toBe("recibo");
+  expect(recibos.module).toBe("Recibos de sueldo");
 });

@@ -31,6 +31,6 @@ export const centroscosto: Command = {
   name: "centroscosto",
   summary: "List centros de costo of the active CUIT",
   help,
-  module: "centrocosto",
+  module: "Centros de costo",
   run,
 };

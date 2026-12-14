@@ -79,6 +79,6 @@ export const eventanilla: Command = {
   name: "eventanilla",
   summary: "AFIP e-ventanilla communications of the active CUIT",
   help,
-  module: "afip",
+  module: "ARCA",
   run,
 };

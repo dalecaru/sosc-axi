@@ -31,6 +31,6 @@ export const provincias: Command = {
   name: "provincias",
   summary: "List provincias",
   help,
-  module: "provincia",
+  module: "Catálogos",
   run,
 };

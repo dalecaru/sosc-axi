@@ -35,6 +35,6 @@ export const indices: Command = {
   name: "indices",
   summary: "List índices de ajuste por inflación",
   help,
-  module: "indiceaniomes",
+  module: "Índices",
   run,
 };

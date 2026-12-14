@@ -19,7 +19,7 @@ test("every command module is a real API module (OpenAPI tag)", async () => {
     paths: Record<string, Record<string, { tags?: string[] }>>;
   };
   const tags = new Set(Object.values(spec.paths).flatMap((ops) => Object.values(ops).flatMap((o) => o.tags ?? [])));
-  for (const c of COMMANDS) if (c.module !== undefined) expect(tags).toContain(c.module);
+  for (const c of COMMANDS) for (const m of [c.module ?? []].flat()) expect(tags).toContain(m);
 });
 
 test("every command is named after its file (home is the no-arg view) and has a summary", () => {

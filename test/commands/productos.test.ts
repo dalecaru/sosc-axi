@@ -57,5 +57,5 @@ test("rejects unknown flags", async () => {
 });
 
 test("wraps the producto module", () => {
-  expect(productos.module).toBe("producto");
+  expect(productos.module).toBe("Productos");
 });

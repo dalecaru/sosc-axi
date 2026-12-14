@@ -60,7 +60,7 @@ export async function fetchCuitToken(account: Account, cuit: Cuit, usuario: stri
   return jwtc;
 }
 
-/** The account's active CUIT and its token, for business endpoints (`cuitJwt` in the spec). */
+/** The account's active CUIT and its token, for business endpoints (`TokenCuit` in the spec). */
 export async function activeCuit(store: Store, usuario?: string): Promise<[string, Cuit, string]> {
   const [name, account] = resolveAccount(store, usuario);
   const cuit = account.cuits.find((c) => c.id === account.cuit);

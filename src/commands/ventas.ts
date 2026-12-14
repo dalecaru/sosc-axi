@@ -280,7 +280,7 @@ export const ventas: Command = {
   name: "ventas",
   summary: "List and view sales of the active CUIT; create, update, delete, archive, cae, pdf and email manage them",
   help,
-  module: "venta",
+  module: "Ventas",
   run: (args) => {
     const sub = SUBCOMMANDS.get(args[0]!);
     if (sub) return sub(args.slice(1));

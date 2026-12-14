@@ -31,6 +31,6 @@ export const unidades: Command = {
   name: "unidades",
   summary: "List AFIP units of measure",
   help,
-  module: "unidad",
+  module: "Catálogos",
   run,
 };

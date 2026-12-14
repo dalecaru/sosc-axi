@@ -57,6 +57,6 @@ export const tipos: Command = {
   name: "tipos",
   summary: "Search parameter tables (condicioniva, moneda, bancos...)",
   help,
-  module: "tipo",
+  module: "Catálogos",
   run,
 };
