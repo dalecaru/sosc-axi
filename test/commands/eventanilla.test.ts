@@ -24,8 +24,8 @@ const ITEM = {
 test("lists the communications with read state and the full message on one line", async () => {
   loggedIn();
   const calls = mockApi({
-    "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-22": {
-      consulta: { desde: "2026-09-01", hasta: "2026-10-22", registros: 2 },
+    "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-23": {
+      consulta: { desde: "2026-09-01", hasta: "2026-10-23", registros: 2 },
       items: [ITEM, { ...ITEM, idComunicacion: "1", estado: "Comunicación Leída", tieneAdjunto: true }],
     },
   });
@@ -60,10 +60,13 @@ test("defaults to the last 30 days; says when the API narrowed the range", async
   const d = new Date();
   d.setDate(d.getDate() - 30);
   const desde = d.toLocaleDateString("sv-SE");
+  const exclusiveHasta = new Date(`${hasta}T00:00:00Z`);
+  exclusiveHasta.setUTCDate(exclusiveHasta.getUTCDate() + 1);
+  const tomorrow = exclusiveHasta.toISOString().slice(0, 10);
   const calls = mockApi({
-    [`GET /afip/eventanilla?desde=${desde}&hasta=${hasta}`]: { consulta: { desde, hasta }, items: [] },
-    "GET /afip/eventanilla?desde=2026-01-01&hasta=2026-10-22": {
-      consulta: { desde: "2026-07-24", hasta: "2026-10-22" },
+    [`GET /afip/eventanilla?desde=${desde}&hasta=${tomorrow}`]: { consulta: { desde, hasta: tomorrow }, items: [] },
+    "GET /afip/eventanilla?desde=2026-01-01&hasta=2026-10-23": {
+      consulta: { desde: "2026-07-24", hasta: "2026-10-23" },
       items: [],
     },
   });
@@ -78,12 +81,12 @@ test("defaults to the last 30 days; says when the API narrowed the range", async
 test("the 90 days count back from today, not --hasta; a window older than that says so", async () => {
   loggedIn();
   mockApi({
-    "GET /afip/eventanilla?desde=2026-07-01&hasta=2026-08-15": {
-      consulta: { desde: "2026-07-25", hasta: "2026-08-15" },
+    "GET /afip/eventanilla?desde=2026-07-01&hasta=2026-08-16": {
+      consulta: { desde: "2026-07-25", hasta: "2026-08-16" },
       items: [ITEM],
     },
-    "GET /afip/eventanilla?desde=2026-05-01&hasta=2026-07-24": {
-      consulta: { desde: "2026-07-25", hasta: "2026-07-24" },
+    "GET /afip/eventanilla?desde=2026-05-01&hasta=2026-07-25": {
+      consulta: { desde: "2026-07-25", hasta: "2026-07-25" },
       items: [],
     },
   });
@@ -99,12 +102,12 @@ test("the 90 days count back from today, not --hasta; a window older than that s
 test("--hasta alone defaults --desde to 30 days before it, never an inverted range", async () => {
   loggedIn();
   const calls = mockApi({
-    "GET /afip/eventanilla?desde=2026-01-01&hasta=2026-01-31": {
-      consulta: { desde: "2026-01-01", hasta: "2026-01-31" },
+    "GET /afip/eventanilla?desde=2026-01-01&hasta=2026-02-01": {
+      consulta: { desde: "2026-01-01", hasta: "2026-02-01" },
       items: [],
     },
-    "GET /afip/eventanilla?desde=2026-02-01&hasta=2026-03-03": {
-      consulta: { desde: "2026-02-01", hasta: "2026-03-03" },
+    "GET /afip/eventanilla?desde=2026-02-01&hasta=2026-03-04": {
+      consulta: { desde: "2026-02-01", hasta: "2026-03-04" },
       items: [],
     },
   });
@@ -123,6 +126,9 @@ test.each([
   [["--hasta", "2026-02-30"], "--hasta must be AAAA-MM-DD"],
   [["--desde", "2026-02-30", "--hasta", "2026-03-31"], "--desde must be AAAA-MM-DD"],
   [["--hasta", "2026"], "--hasta must be AAAA-MM-DD"],
+  [["--hasta", "9999-12-31"], "--hasta must be before 9999-12-31"],
+  [["--desde", "2026-10-01", "--hasta", "+010000-01"], "--hasta must be AAAA-MM-DD"],
+  [["--desde=-000001-01", "--hasta", "2026-10-01"], "--desde must be AAAA-MM-DD"],
   [["--periodo", "mes"], "unknown flag --periodo for `eventanilla`"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();
@@ -134,7 +140,7 @@ test.each([
 test("a window starting on the first day AFIP serves is not older than it", async () => {
   loggedIn();
   mockApi({
-    "GET /afip/eventanilla?desde=2026-05-01&hasta=2026-07-25": { consulta: { desde: "2026-07-25" }, items: [] },
+    "GET /afip/eventanilla?desde=2026-05-01&hasta=2026-07-26": { consulta: { desde: "2026-07-25" }, items: [] },
   });
   expect(await eventanilla.run(["--desde", "2026-05-01", "--hasta", "2026-07-25"], undefined)).toEqual({
     eventanilla: "0 comunicaciones in 2026-07-25 to 2026-07-25",
@@ -146,17 +152,31 @@ test("a response without consulta, or an empty body, keeps the asked range", asy
   loggedIn();
   const args = ["--desde", "2026-09-01", "--hasta", "2026-09-30"];
   const empty = { eventanilla: "0 comunicaciones in 2026-09-01 to 2026-09-30" };
-  mockApi({ "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-09-30": { items: [] } });
+  mockApi({ "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-01": { items: [] } });
   expect(await eventanilla.run(args, undefined)).toEqual(empty);
-  mockApi({ "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-09-30": new Response("") });
+  mockApi({ "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-01": new Response("") });
   expect(await eventanilla.run(args, undefined)).toEqual(empty);
+});
+
+test("includes communications on the requested last day across a year boundary", async () => {
+  loggedIn();
+  mockApi({
+    "GET /afip/eventanilla?desde=2026-12-31&hasta=2027-01-01": {
+      consulta: { desde: "2026-12-31", hasta: "2027-01-01" },
+      items: [{ ...ITEM, fechaPublicacion: "2026-12-31T23:59:59.000Z" }],
+    },
+  });
+  expect(await eventanilla.run(["--desde", "2026-12-31", "--hasta", "2026-12-31"], undefined)).toMatchObject({
+    eventanilla: "1 comunicaciones (1 sin leer) in 2026-12-31 to 2026-12-31",
+    comunicaciones: [{ fecha: "2026-12-31" }],
+  });
 });
 
 test("reports the range AFIP answered for, not the asked one", async () => {
   loggedIn();
   mockApi({
-    "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-22": {
-      consulta: { desde: "2026-09-01", hasta: "2026-10-20" },
+    "GET /afip/eventanilla?desde=2026-09-01&hasta=2026-10-23": {
+      consulta: { desde: "2026-09-01", hasta: "2026-10-21" },
       items: [],
     },
   });

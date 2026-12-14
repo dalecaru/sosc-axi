@@ -1,7 +1,8 @@
+import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
-import { date, str } from "../comprobantes.ts";
+import { date, nextDay, str } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
@@ -26,20 +27,27 @@ type Comunicacion = {
   mensaje?: unknown;
 };
 
+const day = (flag: string, value: string) => {
+  if (!/^\d{4}-/.test(value)) throw new AxiError(`--${flag} must be AAAA-MM-DD`, "VALIDATION_ERROR");
+  return date(flag, value);
+};
+
 async function run(args: string[]) {
   const { values } = parse("eventanilla", args, {
     desde: { type: "string" },
     hasta: { type: "string" },
     usuario: { type: "string" },
   });
-  const hasta = date("hasta", values.hasta ?? new Date().toLocaleDateString("sv-SE"));
+  const hasta = day("hasta", values.hasta ?? new Date().toLocaleDateString("sv-SE"));
+  if (hasta >= "9999-12-31") throw new AxiError("--hasta must be before 9999-12-31", "VALIDATION_ERROR");
   const ago = new Date(`${hasta}T00:00:00Z`);
   ago.setUTCDate(ago.getUTCDate() - 30);
-  const desde = date("desde", values.desde ?? ago.toISOString().slice(0, 10));
+  const desde = day("desde", values.desde ?? ago.toISOString().slice(0, 10));
+  const query = new URLSearchParams({ desde, hasta: nextDay(hasta) });
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const res = await api<{ consulta?: { desde?: string; hasta?: string }; items?: Comunicacion[] }>(
-    `/afip/eventanilla?${new URLSearchParams({ desde, hasta })}`,
+    `/afip/eventanilla?${query}`,
     { token: jwtc, usuario },
   );
   const items = Array.isArray(res?.items) ? res.items : [];
@@ -50,7 +58,9 @@ async function run(args: string[]) {
       eventanilla: `0 comunicaciones: ${desde} to ${hasta} is older than the 90 days AFIP serves (from ${from})`,
     };
   }
-  const when = `${from} to ${res?.consulta?.hasta ?? hasta}`;
+  // The API's hasta is exclusive; present the answered range as inclusive.
+  const to = res?.consulta?.hasta ? new Date(Date.parse(res.consulta.hasta) - 86_400_000).toJSON().slice(0, 10) : hasta;
+  const when = `${from} to ${to}`;
   const narrowed =
     from !== desde
       ? { help: [`AFIP serves only the last 90 days, from ${from}; older comunicaciones are not reachable`] }
