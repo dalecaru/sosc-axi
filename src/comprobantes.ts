@@ -533,7 +533,7 @@ export async function checkTipo(
 
 /**
  * fcncnd is one letter (F factura, C nota de crédito, D nota de débito, R recibo): the API keeps only the
- * first one, so "NC" would be saved as "N". Compras also take letra O (otros) and punto de venta 0.
+ * first one, so "NC" would be saved as "N". Only compras accept punto de venta 0.
  */
 export const FACTURA = {
   venta: { fcncnd: ["F", "C", "D"], letras: ["A", "B", "C", "E", "M", "T", "Z", "O"] },
