@@ -1,6 +1,6 @@
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { activeCuit } from "../auth.ts";
+import { resolveAccount } from "../auth.ts";
 import { str } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
@@ -15,9 +15,8 @@ type Provincia = { id?: unknown; provincia?: unknown; nombre?: unknown; descripc
 
 async function run(args: string[]) {
   const { values } = parse("provincias", args, { usuario: { type: "string" } });
-  const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  // The spec publishes no response shape (its description is copied from centrocosto): parse by shape.
-  const res = await api<Provincia[] | { items?: Provincia[] }>("/provincia/listado", { token: jwtc, usuario });
+  const [usuario, account] = resolveAccount(loadStore(), values.usuario);
+  const res = await api<Provincia[] | { items?: Provincia[] }>("/provincia/listado", { token: account.jwt, usuario });
   const items = (Array.isArray(res) ? res : res?.items) ?? [];
 
   if (!items.length) return { provincias: "0 provincias" };

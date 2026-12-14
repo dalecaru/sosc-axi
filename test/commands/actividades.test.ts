@@ -7,7 +7,7 @@ useSandbox();
 const loggedIn = () =>
   seed({
     default: "ana@x.com",
-    accounts: { "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] } },
+    accounts: { "ana@x.com": { jwt: "u", cuits: [] } },
   });
 
 test("searches actividades by description", async () => {
@@ -21,7 +21,8 @@ test("searches actividades by description", async () => {
     count: "1 actividades",
     actividades: [{ codigo: "107129", actividad: "Elaboración de productos de panadería n.c.p." }],
   });
-  expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.auth).toBe("Bearer u");
 });
 
 test("strips accents, the API matches nothing with them", async () => {
@@ -33,7 +34,7 @@ test("strips accents, the API matches nothing with them", async () => {
 
 test("without busca lists them all", async () => {
   loggedIn();
-  mockApi({ "GET /actividad/listado/": [{ codactividad: "131300", actividad: "Acabado de productos textiles" }] });
+  mockApi({ "GET /actividad/listado": [{ codactividad: "131300", actividad: "Acabado de productos textiles" }] });
   expect(await actividades.run([], undefined)).toEqual({
     count: "1 actividades",
     actividades: [{ codigo: "131300", actividad: "Acabado de productos textiles" }],
@@ -47,7 +48,7 @@ test("takes one busca", async () => {
 
 test("an empty response body is an empty listing", async () => {
   loggedIn();
-  mockApi({ "GET /actividad/listado/": new Response("") });
+  mockApi({ "GET /actividad/listado": new Response("") });
   expect(await actividades.run([], undefined)).toEqual({ actividades: "0 actividades" });
 });
 

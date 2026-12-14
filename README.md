@@ -170,7 +170,7 @@ sosc-axi centroscosto
 sosc-axi modificadores                            # grupos de modificadores with their modifier productos and prices
 ```
 
-Reference tables, read-only:
+Reference tables, read-only (`provincias`, `actividades` and `tipos` work right after login, no CUIT needed):
 
 ```sh
 sosc-axi unidades                                 # AFIP units of measure
