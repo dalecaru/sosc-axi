@@ -98,38 +98,44 @@ describe("view", () => {
     expect(((await pagos(["view", "5"])) as Record<string, unknown>).deleted).toBe("2026-12-11");
   });
 
-  test("--body prints the detalle as the PUT body, which passes validation", async () => {
+  test("--body exports integer IDs that update sends unchanged", async () => {
     loggedIn();
-    mockApi({ "GET /cobro/detalle/983287243": COBRO_DETALLE });
+    const calls = mockApi({
+      "GET /cobro/detalle/983287243": COBRO_DETALLE,
+      "GET /asiento/detalle/983287243": asiento(12),
+      "PUT /cobro/983287243": { id: 983287243 },
+    });
     const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
     expect(await cobros(["view", "983287243", "--body"])).toBe("");
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
     stdout.mockRestore();
     expect(body).toEqual({
       fecha: "2026-11-24",
-      idclipro: "60620028",
-      idcuenta: "14389570",
-      idcentrocosto: "208659",
+      idclipro: 60620028,
+      idcuenta: 14389570,
+      idcentrocosto: 208659,
       memo: "",
       referencia: "",
-      imputaciones: [{ fv: 667087.96, cuid: "14389570" }],
+      imputaciones: [{ fv: 667087.96, cuid: 14389570 }],
     });
-    expect(problems(body)).toEqual([]);
+    await cobros(["update", "983287243", "--file", file(body)]);
+    expect(calls.at(-1)).toMatchObject({ method: "PUT", body });
   });
 
   test("--body of a pago takes the haber side and keeps memo and referencia as stored", async () => {
     loggedIn();
     mockApi({
       "GET /pago/detalle/5": {
-        cabecera: { memo: " nota\n", referencia: "ref " },
-        imputaciones: [{ montodebe: 3, montohaber: 10.5, idcuenta: 1 }],
+        cabecera: { memo: " nota\n", referencia: "ref ", idprovinciaiibb: "19" },
+        imputaciones: [{ montodebe: 3, montohaber: 10.5, idcuenta: "1" }],
       },
     });
     const stdout = spyOn(process.stdout, "write").mockReturnValue(true);
     await pagos(["view", "5", "--body"]);
     const body = JSON.parse(String(stdout.mock.calls[0]![0]));
     stdout.mockRestore();
-    expect(body.imputaciones).toEqual([{ fv: 10.5, cuid: "1" }]);
+    expect(body.imputaciones).toEqual([{ fv: 10.5, cuid: 1 }]);
+    expect(body.idprovinciaiibb).toBe(19);
     expect([body.memo, body.referencia]).toEqual([" nota\n", "ref "]);
   });
 

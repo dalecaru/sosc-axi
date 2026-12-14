@@ -459,10 +459,10 @@ export const asientoBody = (res: Detalle) => {
   return {
     fecha: str(c.fecha).slice(0, 10),
     memo: str(c.memo),
-    ...(c.idcentrocosto != null ? { idcentrocosto: str(c.idcentrocosto) } : {}),
-    ...(c.idprovinciaiibb != null ? { idprovinciaiibb: str(c.idprovinciaiibb) } : {}),
+    ...(c.idcentrocosto != null ? { idcentrocosto: Number(c.idcentrocosto) } : {}),
+    ...(c.idprovinciaiibb != null ? { idprovinciaiibb: Number(c.idprovinciaiibb) } : {}),
     imputaciones: (res.imputaciones ?? []).map((i) => ({
-      cuid: str(i.idcuenta),
+      cuid: i.idcuenta != null ? Number(i.idcuenta) : undefined,
       fd: cents(num(i.montodebe)),
       fh: cents(num(i.montohaber)),
       ...(str(i.memo) ? { memo: str(i.memo) } : {}),
