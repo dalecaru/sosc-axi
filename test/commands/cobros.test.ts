@@ -52,10 +52,10 @@ test("--desde needs --hasta and excludes --periodo", async () => {
   expect(calls).toEqual([]);
 });
 
-test("view <id> reads /pago/detalle (the API's /cobro/detalle is broken)", async () => {
+test("view <id> reads /cobro/detalle", async () => {
   loggedIn();
   mockApi({
-    "GET /pago/detalle/945761326": { cabecera: { clipro: "Consumidor Final", letra: "R", numero: 4900 } },
+    "GET /cobro/detalle/945761326": { cabecera: { clipro: "Consumidor Final", letra: "R", numero: 4900 } },
     "GET /asiento/detalle/945761326": {},
   });
   const out = (await cobros.run(["view", "945761326"], undefined)) as Record<string, unknown>;
@@ -65,7 +65,7 @@ test("view <id> reads /pago/detalle (the API's /cobro/detalle is broken)", async
 
 test("view of an unknown id is NOT_FOUND", async () => {
   loggedIn();
-  mockApi({ "GET /pago/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" } });
+  mockApi({ "GET /cobro/detalle/1": { error: "Error: Imposible cargar detalles del cobro/pago" } });
   await expectAxiError(cobros.run(["view", "1"], undefined), "NOT_FOUND", "cobros 1 not found");
 });
 

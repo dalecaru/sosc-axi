@@ -66,7 +66,7 @@ async function list(args: string[]) {
   const periodo = oneOf("periodo", values.periodo, ["hoy", "ayer", "semana", "mes", "mes_anterior", "anio"]) ?? "mes";
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
-  // The API reads pagina as a 1-based row offset, not a page number.
+  // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
   const query = new URLSearchParams({ pagina: String((pagina - 1) * registros + 1), registros: String(registros) });
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);

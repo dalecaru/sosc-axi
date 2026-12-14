@@ -52,7 +52,7 @@ memo, referencia, imputaciones[] (fv amount, cuid: caja or banco cuenta id), one
 `;
 };
 
-/** The /pago/detalle as the PUT body: imputaciones are the fondo rows, booked on debe for cobros, haber for pagos. */
+/** The /cobro or /pago detalle as the PUT body: imputaciones are the fondo rows, booked on debe for cobros, haber for pagos. */
 const toBody = (res: Detalle, side: "montodebe" | "montohaber") => {
   const c = res.cabecera ?? {};
   const id = (v: unknown) => (v != null ? str(v) : undefined);
@@ -116,9 +116,8 @@ export function cobropago(command: Kind) {
 
   async function view(args: string[]) {
     if (!args.includes("--body")) {
-      // /cobro/detalle fails server-side ("comprobante is not defined"); /pago/detalle serves cobros too.
-      const out = await detalle({ command, party, base: "/pago", args });
-      // /pago/detalle leaves out fechabaja (set by DELETE); the asiento detalle has it.
+      const out = await detalle({ command, party, base: path, args });
+      // The detalle leaves out fechabaja (set by DELETE); the asiento detalle has it.
       const { values } = parse(`${command} view`, args, { usuario: { type: "string" } }, 1);
       const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
       const baja = str((await asientoDetalle(out.id, command, jwtc, usuario)).cabecera?.fechabaja);
@@ -132,10 +131,10 @@ export function cobropago(command: Kind) {
     );
     const id = comprobanteId(command, "view", positionals[0]);
     const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-    // Same workaround as above; unknown ids answer "Imposible cargar" like the asiento detalle.
+    // Unknown ids answer "Imposible cargar" like the asiento detalle.
     let res: Detalle;
     try {
-      res = (await api<Detalle>(`/pago/detalle/${id}`, { token: jwtc, usuario })) ?? {};
+      res = (await api<Detalle>(`${path}/detalle/${id}`, { token: jwtc, usuario })) ?? {};
     } catch (error) {
       if ((error as AxiError).code === "API_ERROR" && /imposible cargar/i.test((error as Error).message)) {
         throw new AxiError(`${noun} ${id} not found for the active CUIT`, "NOT_FOUND", [

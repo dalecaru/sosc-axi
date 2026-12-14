@@ -60,7 +60,8 @@ async function run(args: string[]) {
     retenciones: rows("retenciones")
       .filter((r) => r.montoneto != null)
       .map((r) => ({ descripcion: str(r.descripcion), monto: cents(num(r.montoneto)) })),
-    // Booked negative (they reduce the saldo); shown as the amount suffered.
+    // Booked negative (they reduce the saldo); shown as the amount suffered. ivatomableacuenta holds the IVA
+    // percepciones sufridas; the API's own percepciones section stayed empty for 2024-2026 (checked live in #77).
     percepciones: rows("ivatomableacuenta").map((r) => ({
       fecha: str(r.fecha).slice(0, 10),
       cuit: str(r.cuit),

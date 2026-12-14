@@ -123,7 +123,7 @@ export async function listado(opts: {
     from = `${to.slice(0, 8)}01`;
   }
 
-  // The API reads pagina as a 1-based row offset, not a page number.
+  // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
   const query = new URLSearchParams({ pagina: String((pagina - 1) * registros + 1), registros: String(registros) });
   if (range && !filtered) {
     query.set("fecha_desde", from!);
@@ -209,7 +209,8 @@ export const year = (flag: string, value: string) => {
 
 /**
  * --ejercicio/--anio/--mes of libroiva and iva. The API ignores the ejercicio path segment and returns nothing
- * without anio and mes; mes 00 is the whole calendar year anio, so no --mes means the whole ejercicio.
+ * without anio and mes; mes 00 is the whole calendar year anio, so no --mes means the whole ejercicio. The spec
+ * allows mes 1-12 only, but mes 00 sums the 12 months (re-checked live in #77).
  */
 export function periodoFiscal(v: { ejercicio?: string; anio?: string; mes?: string }) {
   const ejercicio = year("ejercicio", v.ejercicio ?? String(new Date().getFullYear()));
@@ -237,7 +238,7 @@ export function comprobanteId(command: string, sub: string, id: string | undefin
 export async function detalle(opts: {
   command: ListCommand;
   party: "cliente" | "proveedor";
-  base: "/venta" | "/compra" | "/pago";
+  base: "/venta" | "/compra" | "/cobro" | "/pago";
   args: string[];
 }) {
   const { command, party } = opts;
@@ -382,7 +383,8 @@ export const amount = (v: unknown) =>
 
 /**
  * `/asiento/detalle/{id}` answers for any comprobante id (every comprobante is an asiento), with the
- * idtipo_operacion and the fechabaja that DELETE sets, which the other detalles leave out.
+ * idtipo_operacion and the fechabaja that DELETE sets, which the other detalles leave out. The spec says it
+ * errors for other types; it does not (re-checked live in #77 on ventas, compras, cobros and pagos).
  */
 export async function asientoDetalle(
   id: string,

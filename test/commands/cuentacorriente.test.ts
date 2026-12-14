@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 import { cuentacorriente } from "../../src/commands/cuentacorriente.ts";
-import { expectAxiError, mockApi, seed, useSandbox } from "../helpers.ts";
+import { type Call, expectAxiError, mockApi, seed, useSandbox } from "../helpers.ts";
 
 useSandbox();
 
@@ -45,9 +45,11 @@ const COBRO = {
 };
 const OTRO = { ...SALDO, idclipro: "4857191", clipro: "00000000000 Consumidor Final", montodebe: 0.1, montohaber: 0 };
 
+const query = (call: Call) => Object.fromEntries(new URL(call.path, "http://x").searchParams);
+
 const range = ["--desde", "2026-01-01", "--hasta", "2026-10-22"];
 
-test("lists the balance per cliente, sending the filters as a GET body", async () => {
+test("lists the balance per cliente, sending the filters as the query", async () => {
   loggedIn();
   const calls = mockApi({ "GET /cuentacorriente/listado": { items: [SALDO, FACTURA, OTRO, COBRO] } });
   expect(await cuentacorriente.run(range, undefined)).toEqual({
@@ -69,9 +71,8 @@ test("lists the balance per cliente, sending the filters as a GET body", async (
   });
   expect(calls[0]).toEqual({
     method: "GET",
-    path: "/cuentacorriente/listado",
+    path: "/cuentacorriente/listado?CP=C&tipo=T&fechadesde=2026-01-01&fechahasta=2026-10-23",
     auth: "Bearer jwtc-11",
-    body: { CP: "C", tipo: "T", fechadesde: "2026-01-01", fechahasta: "2026-10-23" },
   });
 });
 
@@ -81,7 +82,7 @@ test("--proveedores and --pendientes pick the side and only unmatched movements"
   expect(await cuentacorriente.run(["--proveedores", "--pendientes", ...range], undefined)).toEqual({
     cuentacorriente: "0 proveedores with pending movements in 2026-01-01 to 2026-10-22",
   });
-  expect(calls[0]!.body).toMatchObject({ CP: "P", tipo: "P" });
+  expect(query(calls[0]!)).toMatchObject({ CP: "P", tipo: "P" });
 });
 
 test("defaults to this year up to today, today included", async () => {
@@ -93,7 +94,7 @@ test("defaults to this year up to today, today included", async () => {
       cuentacorriente: "0 clientes with movements in 2026-01-01 to 2026-12-31",
     });
     // The API excludes fechahasta itself.
-    expect(calls[0]!.body).toMatchObject({ fechadesde: "2026-01-01", fechahasta: "2027-01-01" });
+    expect(query(calls[0]!)).toMatchObject({ fechadesde: "2026-01-01", fechahasta: "2027-01-01" });
   } finally {
     setSystemTime();
   }
@@ -134,7 +135,7 @@ test("--clipro shows the movements of one party with a running saldo", async () 
     ],
     saldo: 98657.1,
   });
-  expect(calls[0]!.body).toMatchObject({ idclipro: 25101884 });
+  expect(query(calls[0]!)).toMatchObject({ idclipro: "25101884" });
 });
 
 test("--clipro without movements is an empty state", async () => {
