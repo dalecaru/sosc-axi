@@ -1,7 +1,7 @@
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
-import { date, str } from "../comprobantes.ts";
+import { date, nextDay, str } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
@@ -39,7 +39,7 @@ async function run(args: string[]) {
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const res = await api<{ consulta?: { desde?: string; hasta?: string }; items?: Comunicacion[] }>(
-    `/afip/eventanilla?${new URLSearchParams({ desde, hasta })}`,
+    `/afip/eventanilla?${new URLSearchParams({ desde, hasta: nextDay(hasta) })}`,
     { token: jwtc, usuario },
   );
   const items = Array.isArray(res?.items) ? res.items : [];
@@ -50,7 +50,11 @@ async function run(args: string[]) {
       eventanilla: `0 comunicaciones: ${desde} to ${hasta} is older than the 90 days AFIP serves (from ${from})`,
     };
   }
-  const when = `${from} to ${res?.consulta?.hasta ?? hasta}`;
+  // The API's hasta is exclusive; present the answered range as inclusive.
+  const to = res?.consulta?.hasta
+    ? new Date(Date.parse(res.consulta.hasta) - 86_400_000).toJSON().slice(0, 10)
+    : hasta;
+  const when = `${from} to ${to}`;
   const narrowed =
     from !== desde
       ? { help: [`AFIP serves only the last 90 days, from ${from}; older comunicaciones are not reachable`] }
