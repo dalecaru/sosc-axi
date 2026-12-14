@@ -145,12 +145,15 @@ sosc-axi asientos view 951099901 --body > a.json  # as the JSON create and updat
 sosc-axi asientos create --file a.json --dry-run  # validate (debe = haber) and show the request
 sosc-axi asientos update 951099901 --file a.json  # replace it with the whole JSON
 sosc-axi asientos delete 951099901 --yes
+sosc-axi movimientos --periodo mes                # movimientos de fondos (cash and bank moves)
+sosc-axi movimientos create --file m.json         # same JSON as asientos; shows in Movimiento de fondos
+sosc-axi movimientos archive 527400823
 sosc-axi mayor 01.01.01.003.001                   # libro mayor of one cuenta, whole ejercicio
 sosc-axi mayor 01.01.01 --ejercicio 2025          # every cuenta under a rubro
 sosc-axi sumasysaldos --desde 2026-09-01 --hasta 2026-09-30   # trial balance with totals
 ```
 
-Ventas, compras, cobros and pagos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. `asientos --periodo` adds `anio` (this calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
+Ventas, compras, cobros, pagos and movimientos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. Book cash and bank moves (deposits, transfers between caja and banco) as `movimientos`, not `asientos`: only movimientos show in the web Movimiento de fondos screen. `movimientos` takes the same subcommands and JSON as `asientos`, plus `archive`. `asientos --periodo` adds `anio` (this calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
 
 ## Clientes, productos, cuentas and centros de costo
 

@@ -3,20 +3,17 @@ import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
 import {
-  amount,
+  asientoBody,
   asientoDetalle,
+  asientoProblems,
   cents,
   comprobanteId,
   createComprobante,
-  type Detalle,
-  isObject,
-  nonFinite,
   num,
   numero,
   oneOf,
   positive,
   readBody,
-  scalar,
   str,
 } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
@@ -36,8 +33,9 @@ flags:
   --yes         confirm the delete
   --dry-run     validate and print the request without sending it
 Lists the manual asientos (journal entries) of the active CUIT (\`sosc-axi cuits use\` selects it), deleted ones
-left out. Ventas, compras, cobros and pagos book their own asientos: \`view <id>\` shows those too, but they
-are changed through their own command, so update and delete refuse them.
+left out. Ventas, compras, cobros, pagos and movimientos book their own asientos: \`view <id>\` shows those
+too, but they are changed through their own command, so update and delete refuse them. Cash and bank moves
+(deposits, transfers) go in \`sosc-axi movimientos\`, so they show in the web Movimiento de fondos screen.
 \`view <id>\` shows one asiento with its imputaciones; \`view <id> --body > a.json\` gives a JSON to edit
 and pass to \`update\` (replaces the whole asiento) or \`create\` (a copy).
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
@@ -97,23 +95,6 @@ async function list(args: string[]) {
   };
 }
 
-/** The detalle as the PUT body: same data, other names (idcuenta is cuid, montodebe fd, montohaber fh). */
-const toBody = (res: Detalle) => {
-  const c = res.cabecera ?? {};
-  return {
-    fecha: str(c.fecha).slice(0, 10),
-    memo: str(c.memo),
-    ...(c.idcentrocosto != null ? { idcentrocosto: str(c.idcentrocosto) } : {}),
-    ...(c.idprovinciaiibb != null ? { idprovinciaiibb: str(c.idprovinciaiibb) } : {}),
-    imputaciones: (res.imputaciones ?? []).map((i) => ({
-      cuid: str(i.idcuenta),
-      fd: cents(num(i.montodebe)),
-      fh: cents(num(i.montohaber)),
-      ...(str(i.memo) ? { memo: str(i.memo) } : {}),
-    })),
-  };
-};
-
 async function view(args: string[]) {
   const { values, positionals } = parse(
     "asientos view",
@@ -126,7 +107,7 @@ async function view(args: string[]) {
   const res = await asientoDetalle(id, "asientos", jwtc, usuario);
   if (values.body) {
     // Raw JSON, not the usual TOON, so it can be saved, edited and passed to --file.
-    process.stdout.write(`${JSON.stringify(toBody(res), null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(asientoBody(res), null, 2)}\n`);
     return "";
   }
   const c = res.cabecera ?? {};
@@ -146,47 +127,9 @@ async function view(args: string[]) {
   };
 }
 
-function problems(v: Record<string, unknown>) {
-  const out: string[] = [];
-  if (typeof v.fecha !== "string" || new Date(v.fecha).toJSON()?.slice(0, 10) !== v.fecha) {
-    out.push("fecha must be AAAA-MM-DD");
-  }
-  if (v.memo != null && typeof v.memo !== "string") out.push("memo must be a string");
-  for (const k of ["idcentrocosto", "idprovinciaiibb"]) {
-    if (v[k] != null && !/^\d+$/.test(scalar(v[k]))) out.push(`${k} must be a numeric id`);
-  }
-  const rows = Array.isArray(v.imputaciones) ? (v.imputaciones as unknown[]) : [];
-  if (rows.length < 2) out.push("imputaciones must be an array of at least 2");
-  let debe = 0;
-  let haber = 0;
-  rows.forEach((m, i) => {
-    if (!isObject(m)) {
-      out.push(`imputaciones[${i}] must be an object`);
-      return;
-    }
-    if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
-    const fd = m.fd == null ? 0 : amount(m.fd);
-    const fh = m.fh == null ? 0 : amount(m.fh);
-    if (!(fd >= 0 && fh >= 0) || fd > 0 === fh > 0) {
-      out.push(`imputaciones[${i}] needs either fd or fh, a positive amount`);
-      return;
-    }
-    if (cents(fd) !== fd || cents(fh) !== fh) {
-      out.push(`imputaciones[${i}] amount must have at most 2 decimals`);
-      return;
-    }
-    debe += Math.round(fd * 100);
-    haber += Math.round(fh * 100);
-  });
-  if (debe !== haber) out.push(`debe ${debe / 100} and haber ${haber / 100} must match`);
-  const huge = nonFinite(v);
-  if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
-  return out;
-}
-
 function readAsiento(file: string | undefined, example: string) {
   const body = readBody(file, "asiento", example);
-  const errors = problems(body);
+  const errors = asientoProblems(body);
   if (errors.length) throw new AxiError(`invalid asiento: ${errors.join("; ")}`, "VALIDATION_ERROR");
   return body;
 }
@@ -200,7 +143,7 @@ async function manual(id: string, token: string, usuario: string) {
   const op = c.idtipo_operacion;
   if (num(op) !== MANUAL) {
     throw new AxiError(`${id} is not a manual asiento (idtipo_operacion ${str(op) || "unknown"})`, "VALIDATION_ERROR", [
-      "Change it through `sosc-axi ventas`, `compras`, `cobros` or `pagos`",
+      "Change it through `sosc-axi ventas`, `compras`, `cobros`, `pagos` or `movimientos` (idtipo_operacion 3)",
     ]);
   }
   return Boolean(str(c.fechabaja));

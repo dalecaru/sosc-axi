@@ -382,7 +382,7 @@ export const amount = (v: unknown) =>
  */
 export async function asientoDetalle(
   id: string,
-  command: "asientos" | "compras" | "cobros" | "pagos",
+  command: "asientos" | "compras" | "cobros" | "pagos" | "movimientos",
   token: string,
   usuario: string,
 ): Promise<Detalle> {
@@ -397,6 +397,62 @@ export async function asientoDetalle(
     }
     throw error;
   }
+}
+
+/** An asiento or movimiento detalle as its PUT body: same data, other names (idcuenta is cuid, montodebe fd, montohaber fh). */
+export const asientoBody = (res: Detalle) => {
+  const c = res.cabecera ?? {};
+  return {
+    fecha: str(c.fecha).slice(0, 10),
+    memo: str(c.memo),
+    ...(c.idcentrocosto != null ? { idcentrocosto: str(c.idcentrocosto) } : {}),
+    ...(c.idprovinciaiibb != null ? { idprovinciaiibb: str(c.idprovinciaiibb) } : {}),
+    imputaciones: (res.imputaciones ?? []).map((i) => ({
+      cuid: str(i.idcuenta),
+      fd: cents(num(i.montodebe)),
+      fh: cents(num(i.montohaber)),
+      ...(str(i.memo) ? { memo: str(i.memo) } : {}),
+    })),
+  };
+};
+
+/** Validation of the PUT /asiento and PUT /movimiento bodies: balanced imputaciones, each on one side. */
+export function asientoProblems(v: Record<string, unknown>) {
+  const out: string[] = [];
+  if (typeof v.fecha !== "string" || new Date(v.fecha).toJSON()?.slice(0, 10) !== v.fecha) {
+    out.push("fecha must be AAAA-MM-DD");
+  }
+  if (v.memo != null && typeof v.memo !== "string") out.push("memo must be a string");
+  for (const k of ["idcentrocosto", "idprovinciaiibb"]) {
+    if (v[k] != null && !/^\d+$/.test(scalar(v[k]))) out.push(`${k} must be a numeric id`);
+  }
+  const rows = Array.isArray(v.imputaciones) ? (v.imputaciones as unknown[]) : [];
+  if (rows.length < 2) out.push("imputaciones must be an array of at least 2");
+  let debe = 0;
+  let haber = 0;
+  rows.forEach((m, i) => {
+    if (!isObject(m)) {
+      out.push(`imputaciones[${i}] must be an object`);
+      return;
+    }
+    if (!/^\d+$/.test(scalar(m.cuid))) out.push(`imputaciones[${i}].cuid must be a cuenta id (sosc-axi cuentas)`);
+    const fd = m.fd == null ? 0 : amount(m.fd);
+    const fh = m.fh == null ? 0 : amount(m.fh);
+    if (!(fd >= 0 && fh >= 0) || fd > 0 === fh > 0) {
+      out.push(`imputaciones[${i}] needs either fd or fh, a positive amount`);
+      return;
+    }
+    if (cents(fd) !== fd || cents(fh) !== fh) {
+      out.push(`imputaciones[${i}] amount must have at most 2 decimals`);
+      return;
+    }
+    debe += Math.round(fd * 100);
+    haber += Math.round(fh * 100);
+  });
+  if (debe !== haber) out.push(`debe ${debe / 100} and haber ${haber / 100} must match`);
+  const huge = nonFinite(v);
+  if (huge.length) out.push(`numbers out of range: ${huge.join(", ")}`);
+  return out;
 }
 
 /**
