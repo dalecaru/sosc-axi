@@ -207,7 +207,7 @@ describe("create", () => {
   });
 
   const CHECK =
-    "Before retrying, check it was not created in CUIT 20123456789: `sosc-axi movimientos --periodo <periodo of its fecha>` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers its fecha";
+    "Before retrying, check it was not created in CUIT 20123456789: `sosc-axi movimientos --periodo <periodo of its fecha>` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers its fecha. The server can finish a lost write late: wait a minute and check again, an empty listing right after the failure is not proof";
 
   test.each([[{ ok: true }], [{ idcomprobante: 77 }]])(
     "a response %j without an id may or may not have created it; no uniqueid retry hint",
@@ -241,7 +241,7 @@ describe("create", () => {
     process.env.SOSC_API_URL = "http://127.0.0.1:1";
     const e = await expectAxiError(run(["create", "--file", file(BODY), "--usuario", "bob@x.com"]), "NETWORK_ERROR");
     expect(e.suggestions).toEqual([
-      "Before retrying, check it was not created in CUIT 20987654321: `sosc-axi movimientos --periodo <periodo of its fecha> --usuario bob@x.com` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers its fecha",
+      "Before retrying, check it was not created in CUIT 20987654321: `sosc-axi movimientos --periodo <periodo of its fecha> --usuario bob@x.com` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers its fecha. The server can finish a lost write late: wait a minute and check again, an empty listing right after the failure is not proof",
     ]);
   });
 
