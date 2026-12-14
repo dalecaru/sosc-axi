@@ -186,8 +186,8 @@ async function create(args: string[]) {
     idKeys: ["id"],
     // Same account and CUIT as the create, or the check reads other books and a retry books it twice.
     check:
-      `Before retrying, check it was not created in CUIT ${cuit.cuit}: \`sosc-axi movimientos --periodo <periodo of its fecha>` +
-      `${values.usuario ? ` --usuario ${values.usuario}` : ""}\` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers its fecha. The server can finish a lost write late: wait a minute and check again, an empty listing right after the failure is not proof`,
+      `Before retrying, check it was not created in CUIT ${cuit.cuit} dated ${String(body.fecha)}: \`sosc-axi movimientos --periodo <periodo covering that date>` +
+      `${values.usuario ? ` --usuario ${values.usuario}` : ""}\` with that CUIT active, or that CUIT's web Movimiento de fondos screen if no --periodo covers it. An empty listing alone does not prove it was not created: the server can finish a lost write late`,
     uniqueid: false,
     token: jwtc,
     usuario,
