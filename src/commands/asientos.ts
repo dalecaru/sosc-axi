@@ -15,6 +15,7 @@ import {
   positive,
   readBody,
   str,
+  writeComprobante,
 } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
@@ -190,7 +191,7 @@ async function update(args: string[]) {
       "Create a new one: `sosc-axi asientos create --file asiento.json`",
     ]);
   }
-  await api(`/asiento/${id}`, { method: "PUT", token: jwtc, usuario, body });
+  await writeComprobante(`/asiento/${id}`, { method: "PUT", token: jwtc, usuario, body });
   return { asiento: `updated ${id}`, help: [`Run \`sosc-axi asientos view ${id}\` to check it`] };
 }
 
@@ -210,7 +211,7 @@ async function remove(args: string[]) {
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await manual(id, jwtc, usuario)) return { asiento: `${id} already deleted (no-op)` };
-  await api(`/asiento/${id}`, { method: "DELETE", token: jwtc, usuario });
+  await writeComprobante(`/asiento/${id}`, { method: "DELETE", token: jwtc, usuario });
   return { asiento: `deleted ${id}` };
 }
 

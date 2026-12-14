@@ -10,6 +10,8 @@ export type RequestOptions = {
   usuario?: string;
   /** Return a non-JSON body as a Buffer (PDFs) instead of text. */
   binary?: boolean;
+  /** Return HTTP 200 responses this matches as they are, even with an {"error"}. */
+  accept?: (data: unknown) => boolean;
 };
 
 /** Calls the SOS Contador API and returns parsed JSON, translating failures into AxiErrors. */
@@ -56,7 +58,7 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
   }
   // The API reports most failures as HTTP 200 with {"error": "Error: ..."}.
   const bodyError = typeof (data as { error?: unknown } | null)?.error === "string";
-  if (!res.ok || bodyError) {
+  if (!res.ok || (bodyError && !(res.status === 200 && opts.accept?.(data)))) {
     const message = apiMessage(data) ?? `HTTP ${res.status}`;
     // The server times out its own requests (30 s) yet often finishes them: live DELETEs went through.
     const timeout = /timeout/i.test(message) && method !== "GET";

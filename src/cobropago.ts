@@ -18,6 +18,7 @@ import {
   readBody,
   scalar,
   str,
+  writeComprobante,
 } from "./comprobantes.ts";
 import { loadStore } from "./store.ts";
 
@@ -185,7 +186,7 @@ export function cobropago(command: Kind) {
         `Create a new one: \`sosc-axi ${command} create --file ${noun}.json\``,
       ]);
     }
-    await api(`${path}/${id}`, { method: "PUT", token: jwtc, usuario, body });
+    await writeComprobante(`${path}/${id}`, { method: "PUT", token: jwtc, usuario, body });
     return { [noun]: `updated ${id}`, help: [`Run \`sosc-axi ${command} view ${id}\` to check it`] };
   }
 
@@ -205,7 +206,7 @@ export function cobropago(command: Kind) {
     }
     const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
     if (await guard(id, jwtc, usuario)) return { [noun]: `${id} already deleted (no-op)` };
-    await api(`${path}/${id}`, { method: "DELETE", token: jwtc, usuario });
+    await writeComprobante(`${path}/${id}`, { method: "DELETE", token: jwtc, usuario });
     return { [noun]: `deleted ${id}` };
   }
 

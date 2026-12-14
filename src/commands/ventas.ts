@@ -16,6 +16,7 @@ import {
   readBody,
   scalar,
   str,
+  writeComprobante,
 } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
@@ -242,7 +243,7 @@ async function update(args: string[]) {
   if (errors.length) throw new AxiError(`invalid venta: ${errors.join("; ")}`, "VALIDATION_ERROR");
   if (values["dry-run"]) return { request: `PUT /venta/${id} (dry run, nothing sent)`, body };
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  await api(`/venta/${id}`, { method: "PUT", token: jwtc, usuario, body });
+  await writeComprobante(`/venta/${id}`, { method: "PUT", token: jwtc, usuario, body });
   return { venta: `updated ${id}`, help: [`Run \`sosc-axi ventas view ${id}\` to check it`] };
 }
 
@@ -261,7 +262,7 @@ async function remove(args: string[]) {
     ]);
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  await api(`/venta/${id}`, { method: "DELETE", token: jwtc, usuario });
+  await writeComprobante(`/venta/${id}`, { method: "DELETE", token: jwtc, usuario });
   return { venta: `deleted ${id}` };
 }
 

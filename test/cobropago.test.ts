@@ -209,7 +209,7 @@ describe("create", () => {
 describe("update and delete", () => {
   test("update PUTs the whole cobro after checking it is one", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { ok: true } });
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { id: 5 } });
     expect((await run(["update", "5", "--file", file(COBRO)])).cobro).toBe("updated 5");
     expect(calls[1]).toMatchObject({ method: "PUT", body: COBRO });
   });
@@ -233,9 +233,27 @@ describe("update and delete", () => {
 
   test("delete --yes DELETEs a pago", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /asiento/detalle/5": asiento(14), "DELETE /pago/5": { ok: true } });
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(14), "DELETE /pago/5": { id: 5 } });
     expect(await pagos(["delete", "5", "--yes"])).toEqual({ pago: "deleted 5" });
     expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
+  });
+
+  test.each([
+    ["cobros", 12, "update", "PUT"],
+    ["cobros", 12, "delete", "DELETE"],
+    ["pagos", 14, "update", "PUT"],
+    ["pagos", 14, "delete", "DELETE"],
+  ] as const)("%s %s refuses a negative id answer without a retry hint", async (command, op, sub, method) => {
+    loggedIn();
+    const path = command === "cobros" ? "/cobro/5" : "/pago/5";
+    mockApi({ "GET /asiento/detalle/5": asiento(op), [`${method} ${path}`]: { id: -4 } });
+    const args = sub === "update" ? ["update", "5", "--file", file(COBRO)] : ["delete", "5", "--yes"];
+    const e = await expectAxiError(
+      cobropago(command)(args) as Promise<unknown>,
+      "API_ERROR",
+      `${method} ${path} rejected by the API (id -4): duplicate tipo`,
+    );
+    expect(e.suggestions).toEqual([]);
   });
 
   test.each([
@@ -352,7 +370,7 @@ describe("contract details", () => {
     loggedIn();
     mockApi({
       "GET /asiento/detalle/5": asiento(12),
-      "PUT /cobro/5": { ok: true },
+      "PUT /cobro/5": { id: 5 },
       "GET /asiento/detalle/6": asiento(14),
       "GET /asiento/detalle/7": asiento(12, "2026-12-11"),
     });

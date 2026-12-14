@@ -500,7 +500,7 @@ describe("update, delete, archive", () => {
 
   test("update PUTs the whole venta to its id", async () => {
     loggedIn();
-    const calls = mockApi({ "PUT /venta/5": { ok: true } });
+    const calls = mockApi({ "PUT /venta/5": { id: 5 } });
     const out = await run(["update", "5", "--file", file(VENTA)]);
     expect(calls[0]).toMatchObject({ method: "PUT", auth: "Bearer jwtc-11", body: VENTA });
     expect(out).toEqual({ venta: "updated 5", help: ["Run `sosc-axi ventas view 5` to check it"] });
@@ -533,7 +533,7 @@ describe("update, delete, archive", () => {
 
   test("delete --yes DELETEs, surfacing API refusals", async () => {
     loggedIn();
-    const calls = mockApi({ "DELETE /venta/5": { ok: true } });
+    const calls = mockApi({ "DELETE /venta/5": { id: 5 } });
     expect((await run(["delete", "5", "--yes"])).venta).toBe("deleted 5");
     expect(calls[0]!.method).toBe("DELETE");
     mockApi({ "DELETE /venta/6": { error: "Error: tiene CAE" } });
@@ -544,6 +544,18 @@ describe("update, delete, archive", () => {
     loggedIn();
     mockApi({ "PUT /venta/archivar/5": { archivado: false } });
     await expectAxiError(run(["archive", "5"]), "NOT_FOUND", "venta 5 not found");
+  });
+
+  test("update and delete refuse a negative, zero or missing id answer", async () => {
+    loggedIn();
+    const rejected = { id: -14, error: "Error: idcomprobante inválido" };
+    mockApi({ "PUT /venta/5": rejected, "DELETE /venta/5": rejected });
+    await expectAxiError(run(["update", "5", "--file", file(VENTA)]), "API_ERROR", /idcomprobante is invalid/);
+    await expectAxiError(run(["delete", "5", "--yes"]), "API_ERROR", /idcomprobante is invalid/);
+    mockApi({ "PUT /venta/5": { ok: true }, "DELETE /venta/5": { id: 0 } });
+    const e = await expectAxiError(run(["update", "5", "--file", file(VENTA)]), "API_ERROR", "answered without an id");
+    expect(e.suggestions).toEqual(["Check it in the same CUIT before retrying"]);
+    await expectAxiError(run(["delete", "5", "--yes"]), "API_ERROR", "answered without an id");
   });
 
   test("archive PUTs /venta/archivar", async () => {

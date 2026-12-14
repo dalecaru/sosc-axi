@@ -305,6 +305,21 @@ describe("update, delete and archive", () => {
     expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
   });
 
+  test.each([
+    ["update", "PUT"],
+    ["delete", "DELETE"],
+  ])("%s refuses a negative id answer without a retry hint", async (sub, method) => {
+    loggedIn();
+    mockApi({ "GET /asiento/detalle/5": DETALLE, [`${method} /movimiento/5`]: { id: -4 } });
+    const args = sub === "update" ? ["update", "5", "--file", file(BODY)] : ["delete", "5", "--yes"];
+    const e = await expectAxiError(
+      run(args),
+      "API_ERROR",
+      `${method} /movimiento/5 rejected by the API (id -4): duplicate tipo`,
+    );
+    expect(e.suggestions).toEqual([]);
+  });
+
   test("a deleted one: delete is a no-op, update refuses", async () => {
     loggedIn();
     const calls = mockApi({ "GET /asiento/detalle/5": DELETED });
