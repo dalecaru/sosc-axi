@@ -180,18 +180,24 @@ describe("validation", () => {
     expect(problems({ ...COBRO, ...patch }).join("; ")).toContain(message);
   });
 
-  test.each(["cobros", "pagos"] as const)("%s rejects missing and empty imputaciones before any request", async (kind) => {
-    loggedIn();
-    const calls = mockApi({});
-    const command = cobropago(kind);
-    for (const body of [{}, { memo: "new memo" }, { imputaciones: [] }]) {
-      const flags = ["--file", file(body)];
-      for (const args of [["create", ...flags], ["update", "5", ...flags]]) {
-        await expectAxiError(command(args), "VALIDATION_ERROR", "imputaciones must be a non-empty array");
+  test.each(["cobros", "pagos"] as const)(
+    "%s rejects missing and empty imputaciones before any request",
+    async (kind) => {
+      loggedIn();
+      const calls = mockApi({});
+      const command = cobropago(kind);
+      for (const body of [{}, { memo: "new memo" }, { imputaciones: [] }]) {
+        const flags = ["--file", file(body)];
+        for (const args of [
+          ["create", ...flags],
+          ["update", "5", ...flags],
+        ]) {
+          await expectAxiError(command(args), "VALIDATION_ERROR", "imputaciones must be a non-empty array");
+        }
       }
-    }
-    expect(calls).toEqual([]);
-  });
+      expect(calls).toEqual([]);
+    },
+  );
 });
 
 describe("create", () => {
