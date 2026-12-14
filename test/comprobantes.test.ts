@@ -378,6 +378,7 @@ test("nextDay crosses month, year and leap-day boundaries", () => {
     "2028-02-29",
     "2026-03-01",
   ]);
+  expect(() => nextDay("9999-12-31")).toThrow("dates must be before 9999-12-31");
 });
 
 describe("write plumbing", () => {

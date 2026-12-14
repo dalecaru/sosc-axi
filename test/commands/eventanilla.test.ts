@@ -126,6 +126,7 @@ test.each([
   [["--hasta", "2026-02-30"], "--hasta must be AAAA-MM-DD"],
   [["--desde", "2026-02-30", "--hasta", "2026-03-31"], "--desde must be AAAA-MM-DD"],
   [["--hasta", "2026"], "--hasta must be AAAA-MM-DD"],
+  [["--hasta", "9999-12-31"], "dates must be before 9999-12-31"],
   [["--periodo", "mes"], "unknown flag --periodo for `eventanilla`"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();

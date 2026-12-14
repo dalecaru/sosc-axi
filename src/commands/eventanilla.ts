@@ -36,10 +36,11 @@ async function run(args: string[]) {
   const ago = new Date(`${hasta}T00:00:00Z`);
   ago.setUTCDate(ago.getUTCDate() - 30);
   const desde = date("desde", values.desde ?? ago.toISOString().slice(0, 10));
+  const query = new URLSearchParams({ desde, hasta: nextDay(hasta) });
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const res = await api<{ consulta?: { desde?: string; hasta?: string }; items?: Comunicacion[] }>(
-    `/afip/eventanilla?${new URLSearchParams({ desde, hasta: nextDay(hasta) })}`,
+    `/afip/eventanilla?${query}`,
     { token: jwtc, usuario },
   );
   const items = Array.isArray(res?.items) ? res.items : [];
@@ -51,9 +52,7 @@ async function run(args: string[]) {
     };
   }
   // The API's hasta is exclusive; present the answered range as inclusive.
-  const to = res?.consulta?.hasta
-    ? new Date(Date.parse(res.consulta.hasta) - 86_400_000).toJSON().slice(0, 10)
-    : hasta;
+  const to = res?.consulta?.hasta ? new Date(Date.parse(res.consulta.hasta) - 86_400_000).toJSON().slice(0, 10) : hasta;
   const when = `${from} to ${to}`;
   const narrowed =
     from !== desde
