@@ -285,7 +285,7 @@ describe("update and delete", () => {
 
   test("update PUTs the whole asiento with its idcomprobante", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "PUT /asiento/5": { ok: true } });
+    const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "PUT /asiento/5": { id: 5 } });
     expect((await run(["update", "5", "--file", file(ASIENTO)])).asiento).toBe("updated 5");
     expect(calls[1]).toMatchObject({ method: "PUT", body: { ...ASIENTO, idcomprobante: "5" } });
   });
@@ -307,7 +307,7 @@ describe("update and delete", () => {
 
   test("delete --yes DELETEs a manual asiento", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "DELETE /asiento/5": { ok: true } });
+    const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "DELETE /asiento/5": { id: 5 } });
     expect(await run(["delete", "5", "--yes"])).toEqual({ asiento: "deleted 5" });
     expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
   });
@@ -470,7 +470,7 @@ describe("contract details", () => {
     loggedIn();
     mockApi({
       "GET /asiento/detalle/5": DETALLE,
-      "PUT /asiento/5": { ok: true },
+      "PUT /asiento/5": { id: 5 },
       "GET /asiento/detalle/7": { cabecera: { idtipo_operacion: 103, fechabaja: "2026-12-11" } },
     });
     expect(await run(["update", "5", "--file", file(ASIENTO)])).toEqual({

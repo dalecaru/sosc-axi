@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { AxiError } from "axi-sdk-js";
-import { api } from "./api.ts";
+import { api, type RequestOptions } from "./api.ts";
 import { parse } from "./args.ts";
 import { activeCuit } from "./auth.ts";
 import { loadStore } from "./store.ts";
@@ -335,16 +335,30 @@ export function readBody(file: string | undefined, noun: string, example: string
 }
 
 const REJECTIONS: Record<string, string> = {
-  "-1": "uniqueid already exists, so it was already created",
+  "-1": "uniqueid already exists",
   "-4": "duplicate tipo, letra, punto de venta and número",
   "-14": "idcomprobante is invalid",
 };
 
-/** PUT/DELETE answer HTTP 200 with a negative `id` (ResultadoId) when rejected: throw a definite API_ERROR, no retry hint. */
-export function rejectNegativeId(res: unknown, what: string) {
-  const id = isObject(res) ? scalar(res.id) : "";
-  if (!/^-\d+$/.test(id)) return;
-  throw new AxiError(`${what} rejected by the API (id ${id}): ${REJECTIONS[id] ?? "unknown reason"}`, "API_ERROR");
+const negativeId = (res: unknown): res is Record<string, unknown> => isObject(res) && /^-\d+$/.test(scalar(res.id));
+
+/** Writes answer HTTP 200 with a negative `id` (ResultadoId) when rejected: throw a definite API_ERROR, no retry hint. */
+function rejectNegativeId(res: unknown, what: string) {
+  if (!negativeId(res)) return;
+  const id = scalar(res.id);
+  const reason =
+    REJECTIONS[id] ?? (typeof res.error === "string" ? res.error.replace(/^error:\s*/i, "") : "unknown reason");
+  throw new AxiError(`${what} rejected by the API (id ${id}): ${reason}`, "API_ERROR");
+}
+
+/** `PUT`/`DELETE {path}/{id}`: succeeds only when the API answers a positive `id` (ResultadoId). */
+export async function writeComprobante(path: string, opts: RequestOptions, check: string) {
+  const what = `${opts.method} ${path}`;
+  const res = await api(path, { ...opts, accept: negativeId });
+  rejectNegativeId(res, what);
+  if (!/^[1-9]\d*$/.test(isObject(res) ? scalar(res.id) : "")) {
+    throw new AxiError(`${what} answered without an id: it may or may not have gone through`, "API_ERROR", [check]);
+  }
 }
 
 /**
@@ -371,8 +385,13 @@ export async function createComprobante(opts: {
   let res: Record<string, unknown>;
   try {
     res =
-      (await api<Record<string, unknown>>(path, { method: "PUT", token: opts.token, body, usuario: opts.usuario })) ??
-      {};
+      (await api<Record<string, unknown>>(path, {
+        method: "PUT",
+        token: opts.token,
+        body,
+        usuario: opts.usuario,
+        accept: negativeId,
+      })) ?? {};
   } catch (error) {
     const e = error as AxiError;
     // Without a uniqueid dedupe a blind retry can book it twice, so the check replaces api()'s "retry" hints.
@@ -380,7 +399,7 @@ export async function createComprobante(opts: {
     throw new AxiError(e.message, e.code, ambiguous ? [opts.check] : [...e.suggestions, ...retry]);
   }
   rejectNegativeId(res, `PUT ${path}`);
-  const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^\d+$/.test(v));
+  const id = opts.idKeys.map((k) => scalar(res[k])).find((v) => /^[1-9]\d*$/.test(v));
   if (!id) {
     throw new AxiError(
       `PUT ${path} answered without a ${noun} id: the ${noun} may or may not have been created`,

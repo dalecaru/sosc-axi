@@ -209,7 +209,7 @@ describe("create", () => {
 describe("update and delete", () => {
   test("update PUTs the whole cobro after checking it is one", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { ok: true } });
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(12), "PUT /cobro/5": { id: 5 } });
     expect((await run(["update", "5", "--file", file(COBRO)])).cobro).toBe("updated 5");
     expect(calls[1]).toMatchObject({ method: "PUT", body: COBRO });
   });
@@ -233,7 +233,7 @@ describe("update and delete", () => {
 
   test("delete --yes DELETEs a pago", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /asiento/detalle/5": asiento(14), "DELETE /pago/5": { ok: true } });
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(14), "DELETE /pago/5": { id: 5 } });
     expect(await pagos(["delete", "5", "--yes"])).toEqual({ pago: "deleted 5" });
     expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
   });
@@ -352,7 +352,7 @@ describe("contract details", () => {
     loggedIn();
     mockApi({
       "GET /asiento/detalle/5": asiento(12),
-      "PUT /cobro/5": { ok: true },
+      "PUT /cobro/5": { id: 5 },
       "GET /asiento/detalle/6": asiento(14),
       "GET /asiento/detalle/7": asiento(12, "2026-12-11"),
     });

@@ -259,7 +259,7 @@ describe("update and delete", () => {
   test("delete needs --yes, then DELETEs", async () => {
     loggedIn();
     await expectAxiError(run(["delete", "5"]), "VALIDATION_ERROR", "needs --yes");
-    const calls = mockApi({ "GET /asiento/detalle/5": asiento(4), "DELETE /compra/5": { id: 0 } });
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(4), "DELETE /compra/5": { id: 5 } });
     expect(await run(["delete", "5", "--yes"])).toEqual({ compra: "deleted 5" });
     expect(calls.map((c) => c.method)).toEqual(["GET", "DELETE"]);
   });

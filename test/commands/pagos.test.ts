@@ -62,6 +62,6 @@ test("view <id> shows one pago", async () => {
 
 test("delete goes through the shared cobro/pago writes", async () => {
   loggedIn();
-  mockApi({ "GET /asiento/detalle/5": { cabecera: { idtipo_operacion: 14 } }, "DELETE /pago/5": {} });
+  mockApi({ "GET /asiento/detalle/5": { cabecera: { idtipo_operacion: 14 } }, "DELETE /pago/5": { id: 5 } });
   expect(await pagos.run(["delete", "5", "--yes"], undefined)).toEqual({ pago: "deleted 5" });
 });

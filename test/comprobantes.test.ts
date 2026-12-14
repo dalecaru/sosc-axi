@@ -15,8 +15,8 @@ import {
   nonFinite,
   periodoFiscal,
   readBody,
-  rejectNegativeId,
   validCuit,
+  writeComprobante,
 } from "../src/comprobantes.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "./helpers.ts";
 
@@ -437,21 +437,40 @@ describe("write plumbing", () => {
     expect(u.suggestions.join()).toContain('"uniqueid": "u-1" in the JSON so the asiento is not created twice');
   });
 
-  test("createComprobante and rejectNegativeId turn negative ids into definite errors without retry hints", async () => {
-    for (const [id, msg] of [
-      [-1, /uniqueid already exists/],
-      [-4, /duplicate tipo/],
-      [-14, /idcomprobante is invalid/],
-      [-9, /unknown reason/],
+  test("createComprobante turns negative ids, also with an API error, into definite errors without retry hints", async () => {
+    for (const [res, msg] of [
+      [{ id: -1 }, /PUT \/asiento rejected by the API \(id -1\): uniqueid already exists$/],
+      [{ id: -4 }, /duplicate tipo/],
+      [{ id: -14, error: "Error: idcomprobante inválido" }, /idcomprobante is invalid/],
+      [{ id: "-9" }, /unknown reason/],
+      [{ id: -9, error: "Error: fecha anterior al corte" }, /\(id -9\): fecha anterior al corte/],
     ] as const) {
-      mockApi({ "PUT /asiento": { id } });
+      mockApi({ "PUT /asiento": res });
       const e = await expectAxiError(create({ uniqueid: "u-1" }), "API_ERROR", msg);
       expect(e.suggestions).toEqual([]);
-      expect(() => rejectNegativeId({ id: String(id) }, "DELETE /asiento/5")).toThrow(msg);
     }
-    expect(rejectNegativeId({ id: 7 }, "x")).toBeUndefined();
-    expect(rejectNegativeId({ ok: true }, "x")).toBeUndefined();
-    expect(rejectNegativeId(undefined, "x")).toBeUndefined();
+    mockApi({ "PUT /asiento": { id: 0 } });
+    await expectAxiError(create({}), "API_ERROR", "answered without a asiento id");
+  });
+
+  test("writeComprobante succeeds only on a positive id", async () => {
+    const write = () => writeComprobante("/asiento/5", { method: "DELETE", token: "t" }, "check it");
+    mockApi({ "DELETE /asiento/5": { id: 5 } });
+    expect(await write()).toBeUndefined();
+    for (const [res, msg] of [
+      [{ id: -14, error: "Error: idcomprobante inválido" }, "DELETE /asiento/5 rejected by the API (id -14)"],
+      [{ id: 0 }, "DELETE /asiento/5 answered without an id"],
+      [{ ok: true }, "answered without an id"],
+      [null, "answered without an id"],
+    ] as const) {
+      mockApi({ "DELETE /asiento/5": res });
+      const e = await expectAxiError(write(), "API_ERROR", msg);
+      expect(e.suggestions).toEqual(res?.id === -14 ? [] : ["check it"]);
+    }
+    mockApi({ "DELETE /asiento/5": { error: "Error: tiene CAE" } });
+    await expectAxiError(write(), "API_ERROR", "tiene CAE");
+    mockApi({ "DELETE /asiento/5": new Response(JSON.stringify({ id: -1 }), { status: 401 }) });
+    await expectAxiError(write(), "AUTH_REQUIRED");
   });
 
   test("validCuit checks the AFIP check digit; nonFinite finds nested Infinity", () => {

@@ -16,9 +16,9 @@ import {
   nonFinite,
   num,
   readBody,
-  rejectNegativeId,
   scalar,
   str,
+  writeComprobante,
 } from "./comprobantes.ts";
 import { loadStore } from "./store.ts";
 
@@ -186,7 +186,11 @@ export function cobropago(command: Kind) {
         `Create a new one: \`sosc-axi ${command} create --file ${noun}.json\``,
       ]);
     }
-    rejectNegativeId(await api(`${path}/${id}`, { method: "PUT", token: jwtc, usuario, body }), `PUT ${path}/${id}`);
+    await writeComprobante(
+      `${path}/${id}`,
+      { method: "PUT", token: jwtc, usuario, body },
+      `Run \`sosc-axi ${command} view ${id}\` to check it`,
+    );
     return { [noun]: `updated ${id}`, help: [`Run \`sosc-axi ${command} view ${id}\` to check it`] };
   }
 
@@ -206,7 +210,11 @@ export function cobropago(command: Kind) {
     }
     const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
     if (await guard(id, jwtc, usuario)) return { [noun]: `${id} already deleted (no-op)` };
-    rejectNegativeId(await api(`${path}/${id}`, { method: "DELETE", token: jwtc, usuario }), `DELETE ${path}/${id}`);
+    await writeComprobante(
+      `${path}/${id}`,
+      { method: "DELETE", token: jwtc, usuario },
+      `Run \`sosc-axi ${command} view ${id}\` to check it`,
+    );
     return { [noun]: `deleted ${id}` };
   }
 

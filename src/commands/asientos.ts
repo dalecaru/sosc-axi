@@ -14,8 +14,8 @@ import {
   oneOf,
   positive,
   readBody,
-  rejectNegativeId,
   str,
+  writeComprobante,
 } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
@@ -191,7 +191,11 @@ async function update(args: string[]) {
       "Create a new one: `sosc-axi asientos create --file asiento.json`",
     ]);
   }
-  rejectNegativeId(await api(`/asiento/${id}`, { method: "PUT", token: jwtc, usuario, body }), `PUT /asiento/${id}`);
+  await writeComprobante(
+    `/asiento/${id}`,
+    { method: "PUT", token: jwtc, usuario, body },
+    `Run \`sosc-axi asientos view ${id}\` to check it`,
+  );
   return { asiento: `updated ${id}`, help: [`Run \`sosc-axi asientos view ${id}\` to check it`] };
 }
 
@@ -211,7 +215,11 @@ async function remove(args: string[]) {
   }
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await manual(id, jwtc, usuario)) return { asiento: `${id} already deleted (no-op)` };
-  rejectNegativeId(await api(`/asiento/${id}`, { method: "DELETE", token: jwtc, usuario }), `DELETE /asiento/${id}`);
+  await writeComprobante(
+    `/asiento/${id}`,
+    { method: "DELETE", token: jwtc, usuario },
+    `Run \`sosc-axi asientos view ${id}\` to check it`,
+  );
   return { asiento: `deleted ${id}` };
 }
 
