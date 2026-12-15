@@ -4,6 +4,7 @@ import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
 import {
+  amount,
   asientoDetalle,
   cents,
   checkTipo,
@@ -13,6 +14,7 @@ import {
   detalle,
   FACTURA,
   facturaProblems,
+  isObject,
   listado,
   num,
   readBody,
@@ -87,19 +89,70 @@ function read(file: string | undefined, example: string) {
  * Each row carries its cuid: the API books rows without one on the first imputacion's cuid, whatever
  * imputacion they are in (live-tested: a percepción in a second imputacion landed on the first cuenta).
  */
-function toBody(res: Detalle) {
+function toBody(res: Detalle, compra: string) {
+  const fail = (reason: string): never => {
+    throw new AxiError(`compra ${compra} can't export --body: ${reason}`, "VALIDATION_ERROR", [
+      `Run \`sosc-axi compras view ${compra}\` to see it`,
+    ]);
+  };
   const c = res.cabecera ?? {};
   const [side, other] = str(c.fcncnd) === "C" ? ["montohaber", "montodebe"] : ["montodebe", "montohaber"];
+  const pending = res.productos?.length ? new Map<string, number[]>() : undefined;
+  const productos =
+    pending &&
+    res.productos?.map((p, index) => {
+      if (!isObject(p)) return fail(`productos[${index}] must be an object`);
+      const id = amount(p.idproducto);
+      const u = amount(p.idunidad);
+      const cuenta = amount(p.idcuenta);
+      if ([id, u, cuenta].some((id) => !Number.isSafeInteger(id) || id <= 0)) {
+        return fail(`productos[${index}] needs valid idproducto, idunidad and idcuenta`);
+      }
+      const cuid = String(cuenta);
+      const fc = amount(p.cantidad);
+      const fu = amount(p.unitario);
+      const fa = amount(p.alicuota);
+      const total = fc * fu;
+      if (!Number.isFinite(total) || !(total > 0 && fc > 0 && fu > 0)) {
+        return fail(`productos[${index}] needs positive cantidad and unitario`);
+      }
+      if (!Number.isFinite(fa)) return fail(`productos[${index}] needs a valid alicuota`);
+      const key = `${cuid}:${fa}`;
+      const values = pending.get(key);
+      if (values) values.push(total);
+      else pending.set(key, [total]);
+      return { id, u, cuid, fc, fu, fa };
+    });
   const imputaciones = new Map<string, { imputa: { i: string; a: number; v: number; cuid: string }[]; cuid: string }>();
   for (const r of res.imputaciones ?? []) {
     const cuid = str(r.idcuenta);
+    const i = str(r.identificador);
+    const v = num(r[side]);
+    const opposite = num(r[other]);
+    // #77: PUT regenerates the product's neto. Consume one matching row per product, not every row
+    // on that cuenta/rate: separately booked neto can share both. Allow float error, not cent rounding.
+    if (pending && i === "neto" && opposite === 0) {
+      const key = `${cuid}:${amount(r.alicuota)}`;
+      const values = pending.get(key);
+      if (values) {
+        const match = values.findIndex((total) => Math.abs(v - total) <= Math.min(4 * Number.EPSILON * total, 0.005));
+        if (match !== -1) {
+          values[match] = values[values.length - 1]!;
+          values.pop();
+          if (!values.length) pending.delete(key);
+          continue;
+        }
+      }
+    }
     const row = imputaciones.get(cuid) ?? { imputa: [], cuid };
-    row.imputa.push({ i: str(r.identificador), a: num(r.alicuota), v: cents(num(r[side]) || num(r[other])), cuid });
+    const value = v || opposite;
+    row.imputa.push({ i, a: num(r.alicuota), v: productos ? value : cents(value), cuid });
     imputaciones.set(cuid, row);
   }
+  if (pending?.size) fail("could not match each product to its generated neto imputacion");
   const id = (v: unknown) => (v != null ? str(v) : undefined);
   const fecha = str(c.fecha).slice(0, 10);
-  return {
+  const body = {
     fecha,
     fechaiva: fecha,
     idclipro: id(c.idclipro),
@@ -113,8 +166,14 @@ function toBody(res: Detalle) {
     memo: scalar(c.memo),
     referencia: scalar(c.referencia),
     ...(c.descuento != null ? { descuento: num(c.descuento) } : {}),
+    ...(productos ? { productos } : {}),
     imputaciones: [...imputaciones.values()],
   };
+  if (productos) {
+    const errors = facturaProblems(body, "compra");
+    if (errors.length) fail(errors.join("; "));
+  }
+  return body;
 }
 
 async function view(args: string[]) {
@@ -145,16 +204,8 @@ async function view(args: string[]) {
     }
     throw error;
   }
-  // ponytail: the detalle names productos but not their ids, so a compra with productos has no faithful body.
-  if (res.productos?.length) {
-    throw new AxiError(
-      `compra ${id} has productos, which --body can't export (the API omits their ids)`,
-      "VALIDATION_ERROR",
-      [`Run \`sosc-axi compras view ${id}\` to see it`],
-    );
-  }
   // Raw JSON, not the usual TOON, so it can be saved, edited and passed to --file.
-  process.stdout.write(`${JSON.stringify(toBody(res), null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(toBody(res, id), null, 2)}\n`);
   return "";
 }
 
