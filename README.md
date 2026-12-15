@@ -29,7 +29,7 @@ sosc-axi login                       # prompts for usuario and password
 sosc-axi status                      # check the session and active CUIT against the API
 sosc-axi cuits                       # linked CUITs, including disabled ones
 sosc-axi cuits use 20123456789       # select the working CUIT
-sosc-axi cuits sct                   # AFIP SCT debt summary of the active CUIT (ccma: monotributo/autónomos)
+sosc-axi cuits sct                   # last stored SCT debt of the active CUIT (ccma: balances, send settings)
 sosc-axi login --usuario bob@estudio.com   # add another account
 sosc-axi accounts                    # list logged-in accounts
 sosc-axi accounts use ana@estudio.com
