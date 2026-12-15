@@ -6,6 +6,7 @@ import { activeCuit } from "../auth.ts";
 import {
   amount,
   asientoDetalle,
+  cents,
   checkTipo,
   comprobanteId,
   createComprobante,
@@ -134,7 +135,7 @@ function toBody(res: Detalle, compra: string) {
       const key = `${cuid}:${amount(r.alicuota)}`;
       const values = pending.get(key);
       if (values) {
-        const match = values.findIndex((total) => Math.abs(v - total) <= Number.EPSILON * total);
+        const match = values.findIndex((total) => Math.abs(v - total) <= Math.min(4 * Number.EPSILON * total, 0.005));
         if (match !== -1) {
           values[match] = values[values.length - 1]!;
           values.pop();
@@ -144,7 +145,8 @@ function toBody(res: Detalle, compra: string) {
       }
     }
     const row = imputaciones.get(cuid) ?? { imputa: [], cuid };
-    row.imputa.push({ i, a: num(r.alicuota), v: v || opposite, cuid });
+    const value = v || opposite;
+    row.imputa.push({ i, a: num(r.alicuota), v: productos ? value : cents(value), cuid });
     imputaciones.set(cuid, row);
   }
   if (pending?.size) fail("could not match each product to its generated neto imputacion");
@@ -167,8 +169,10 @@ function toBody(res: Detalle, compra: string) {
     ...(productos ? { productos } : {}),
     imputaciones: [...imputaciones.values()],
   };
-  const errors = facturaProblems(body, "compra");
-  if (errors.length) fail(errors.join("; "));
+  if (productos) {
+    const errors = facturaProblems(body, "compra");
+    if (errors.length) fail(errors.join("; "));
+  }
   return body;
 }
 

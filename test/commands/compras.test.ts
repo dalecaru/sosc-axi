@@ -171,6 +171,28 @@ describe("view", () => {
     expect(out.descuento).toBe(5);
   });
 
+  test("--body without products rounds amounts and leaves invalid rows editable", async () => {
+    const out = await body({
+      ...DETALLE,
+      imputaciones: [
+        { ...NETO_PRODUCTO, montodebe: 1.234 },
+        { ...NETO_PRODUCTO, montodebe: 0, montohaber: -1.236 },
+        { ...NETO_PRODUCTO, montodebe: 0, alicuota: 7 },
+      ],
+    });
+    expect(out.imputaciones).toEqual([
+      {
+        cuid: "24913054",
+        imputa: [
+          { i: "neto", a: 21, v: 1.23, cuid: "24913054" },
+          { i: "neto", a: 21, v: -1.24, cuid: "24913054" },
+          { i: "neto", a: 7, v: 0, cuid: "24913054" },
+        ],
+      },
+    ]);
+    await expectAxiError(run(["update", "5", "--file", file(out), "--dry-run"]), "VALIDATION_ERROR", "a must be one of");
+  });
+
   test("--body of a detailed nota de crédito passes create validation without rebooking its neto", async () => {
     const out = await body({
       cabecera: { ...DETALLE.cabecera, fcncnd: "C" },
@@ -185,24 +207,24 @@ describe("view", () => {
   test("--body sends products and separate bookings on the same cuenta through update", async () => {
     const out = await body({
       ...DETALLE,
-      productos: [PRODUCTO, { ...PRODUCTO, idproducto: "402", cantidad: "3", unitario: "0.1", alicuota: "21" }],
+      productos: [PRODUCTO, { ...PRODUCTO, idproducto: "402", cantidad: "1.15", unitario: "49.8", alicuota: "21" }],
       imputaciones: [
         NETO_PRODUCTO,
-        { ...NETO_PRODUCTO, montodebe: 0.3, alicuota: 0 },
-        { ...NETO_PRODUCTO, montodebe: 0.3 },
+        { ...NETO_PRODUCTO, montodebe: 57.27, alicuota: 0 },
+        { ...NETO_PRODUCTO, montodebe: 57.27 },
         NETO_PRODUCTO, // Separately entered neto with the same cuenta, rate and amount as a generated row.
         ...DETALLE.imputaciones,
       ],
     });
     expect(out.productos).toEqual([
       { id: 401, u: 7, cuid: "24913054", fc: 2, fu: 1.23, fa: 21 },
-      { id: 402, u: 7, cuid: "24913054", fc: 3, fu: 0.1, fa: 21 },
+      { id: 402, u: 7, cuid: "24913054", fc: 1.15, fu: 49.8, fa: 21 },
     ]);
     expect(out.imputaciones).toEqual([
       {
         cuid: "24913054",
         imputa: [
-          { i: "neto", a: 0, v: 0.3, cuid: "24913054" },
+          { i: "neto", a: 0, v: 57.27, cuid: "24913054" },
           { i: "neto", a: 21, v: 2.46, cuid: "24913054" },
           { i: "neto", a: 10.5, v: 13404.9, cuid: "24913054" },
         ],
@@ -234,11 +256,16 @@ describe("view", () => {
   });
 
   test.each([
-    [[{ ...NETO_PRODUCTO, montodebe: 2.461 }], "could not match each product"],
-    [[NETO_PRODUCTO, { ...NETO_PRODUCTO, montodebe: 1.234 }], "at most 2 decimals"],
-  ])("--body refuses lossy reconciliation of %j", async (imputaciones, reason) => {
+    [[{ ...NETO_PRODUCTO, montodebe: 2.461 }], PRODUCTO, "could not match each product"],
+    [
+      [{ ...NETO_PRODUCTO, montodebe: 100_000_000_000_000.02 }],
+      { ...PRODUCTO, cantidad: 1, unitario: 100_000_000_000_000 },
+      "could not match each product",
+    ],
+    [[NETO_PRODUCTO, { ...NETO_PRODUCTO, montodebe: 1.234 }], PRODUCTO, "at most 2 decimals"],
+  ])("--body refuses lossy reconciliation of %j", async (imputaciones, producto, reason) => {
     loggedIn();
-    mockApi({ "GET /compra/detalle/5": { ...DETALLE, productos: [PRODUCTO], imputaciones } });
+    mockApi({ "GET /compra/detalle/5": { ...DETALLE, productos: [producto], imputaciones } });
     await expectAxiError(run(["view", "5", "--body"]), "VALIDATION_ERROR", reason);
   });
 
@@ -247,11 +274,13 @@ describe("view", () => {
     mockApi({
       "GET /compra/detalle/1": { error: "Error: Imposible cargar detalles de la compra" },
       "GET /compra/detalle/2": { error: "Error: boom" },
-      "GET /compra/detalle/3": null,
     });
     await expectAxiError(run(["view", "1", "--body"]), "NOT_FOUND", "compra 1 not found");
     await expectAxiError(run(["view", "2", "--body"]), "API_ERROR", "boom");
-    await expectAxiError(run(["view", "3", "--body"]), "VALIDATION_ERROR", "can't export --body");
+  });
+
+  test("--body still prints editable JSON for an empty detail response", async () => {
+    expect(await body(null)).toMatchObject({ fecha: "", imputaciones: [] });
   });
 });
 
