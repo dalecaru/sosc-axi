@@ -44,7 +44,7 @@ const CREDITO = {
   total: 1577994.4102,
 };
 
-test("maps the F2002 sections of one month, omitting empty ones", async () => {
+test("maps the F2002 sections of one month", async () => {
   loggedIn();
   const calls = mockApi({
     "GET /iva/listado/2026?anio=2026&mes=09": {
@@ -56,18 +56,43 @@ test("maps the F2002 sections of one month, omitting empty ones", async () => {
       cfacuenta: [
         { descripcion: "Compras No Gravadas y Exentas", condicioniva: "Responsable Monotributo", montoneto: 450000 },
       ],
+      ngexentas: [
+        { codactividad: "620100", descripcion: "Operaciones exentas", "": ["1000.00", null, "0"], ivasimple: "E" },
+      ],
       retenciones: [
         ...EMPTY.retenciones,
         { descripcion: "01.01.03.150 Crédito Fiscal por uso terminal POS", montoneto: 12.5 },
       ],
+      percepciones: [
+        {
+          descripcion: "Percepción aduanera",
+          rubro: "IVA Aduana",
+          cuit: "33693450239",
+          fecha: "2026-09-02T03:00:00.000Z",
+          numeroretencion: "000123",
+          montoneto: 42.125,
+        },
+      ],
       ivatomableacuenta: [
         {
+          descripcion: "Percepción sobre compra",
+          rubro: "Percepcion IVA Sufrida",
           cuit: "30677237119",
           fecha: "2026-09-01T03:00:00.000Z",
           numeropercepcion: "A 0840-00633546",
           montoneto: -182.4,
         },
       ],
+      ivaacuenta: [
+        {
+          descripcion: "Pago a cuenta",
+          rubro: "ITC",
+          fecha: "2026-09-10T03:00:00.000Z",
+          numero: "000005",
+          montoneto: -20.256,
+        },
+      ],
+      saldoanterior: [{ descripcion: "Saldo a favor", rubro: "IVA", fecha: null, numero: null, montoneto: 130.375 }],
       inconsistencia: [{ memo_inconsistencia: "Sin imputación a cuentas de Compras", total: 10233.84 }],
     },
   });
@@ -95,11 +120,62 @@ test("maps the F2002 sections of one month, omitting empty ones", async () => {
     credito: [credito],
     nc_recibidas: [credito],
     no_gravadas: [{ descripcion: "Compras No Gravadas y Exentas", condicion: "Responsable Monotributo", neto: 450000 }],
+    exentas: [
+      { actividad: "620100", descripcion: "Operaciones exentas", detalle: ["1000.00", null, "0"], ivasimple: "E" },
+    ],
     retenciones: [{ descripcion: "01.01.03.150 Crédito Fiscal por uso terminal POS", monto: 12.5 }],
-    percepciones: [{ fecha: "2026-09-01", cuit: "30677237119", comprobante: "A 0840-00633546", monto: 182.4 }],
+    percepciones: [
+      {
+        origen: "percepciones",
+        descripcion: "Percepción aduanera",
+        rubro: "IVA Aduana",
+        fecha: "2026-09-02",
+        cuit: "33693450239",
+        comprobante: "000123",
+        monto: 42.13,
+      },
+      {
+        origen: "ivatomableacuenta",
+        descripcion: "Percepción sobre compra",
+        rubro: "Percepcion IVA Sufrida",
+        fecha: "2026-09-01",
+        cuit: "30677237119",
+        comprobante: "A 0840-00633546",
+        monto: 182.4,
+      },
+    ],
+    pagos_a_cuenta: [
+      { descripcion: "Pago a cuenta", rubro: "ITC", fecha: "2026-09-10", comprobante: "000005", monto: -20.26 },
+    ],
+    saldo_anterior: [{ descripcion: "Saldo a favor", rubro: "IVA", fecha: "", comprobante: "", monto: 130.38 }],
     inconsistencias: [{ memo: "Sin imputación a cuentas de Compras", total: 10233.84 }],
   });
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
+});
+
+test("keeps IVA percepciones sufridas when the API's percepciones section is empty", async () => {
+  loggedIn();
+  mockApi({
+    "GET /iva/listado/2025?anio=2025&mes=00": {
+      ...EMPTY,
+      ivatomableacuenta: [{ rubro: "Percepcion IVA Sufrida", numeropercepcion: "000001", montoneto: -10 }],
+    },
+  });
+  expect(await iva.run(["--ejercicio", "2025"], undefined)).toEqual({
+    cuit: "20123456789",
+    periodo: "2025",
+    percepciones: [
+      {
+        origen: "ivatomableacuenta",
+        descripcion: "",
+        rubro: "Percepcion IVA Sufrida",
+        fecha: "",
+        cuit: "",
+        comprobante: "000001",
+        monto: 10,
+      },
+    ],
+  });
 });
 
 test("nothing declared is an empty state", async () => {

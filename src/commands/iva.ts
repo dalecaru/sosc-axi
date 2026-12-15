@@ -11,7 +11,11 @@ flags:
   --mes         one month (01-12) instead of the whole ejercicio
   --anio        calendar year of --mes (default the ejercicio)
 Shows the F2002 (IVA por actividad) of the active CUIT (\`sosc-axi cuits use\` selects it): débito and crédito
-fiscal per alícuota, notas de crédito, compras no gravadas, retenciones and percepciones sufridas.
+fiscal per alícuota, notas de crédito, compras no gravadas, operaciones exentas, retenciones,
+percepciones sufridas, pagos a cuenta and saldo anterior.
+Each percepción row's \`origen\` names its API section. For \`ivatomableacuenta\`,
+\`monto\` reverses the API sign to show the amount suffered. For \`percepciones\`,
+\`pagos_a_cuenta\` and \`saldo_anterior\`, \`monto\` keeps the API sign.
 examples:
   sosc-axi iva --mes 09
   sosc-axi iva --ejercicio 2025
@@ -37,6 +41,24 @@ const credito = (r: Row) => ({
   total: cents(num(r.total)),
 });
 
+const cuenta = (r: Row) => ({
+  descripcion: str(r.descripcion),
+  rubro: str(r.rubro),
+  fecha: str(r.fecha).slice(0, 10),
+  comprobante: str(r.numero),
+  monto: cents(num(r.montoneto)),
+});
+
+const percepcion = (r: Row, origen: "percepciones" | "ivatomableacuenta", comprobante: unknown, monto: number) => ({
+  origen,
+  descripcion: str(r.descripcion),
+  rubro: str(r.rubro),
+  fecha: str(r.fecha).slice(0, 10),
+  cuit: str(r.cuit),
+  comprobante: str(comprobante),
+  monto: cents(monto),
+});
+
 async function run(args: string[]) {
   const { values } = parse("iva", args, PERIODO_FISCAL_FLAGS);
   const p = periodoFiscal(values);
@@ -46,7 +68,6 @@ async function run(args: string[]) {
     usuario,
   });
   const rows = (key: string) => (Array.isArray(res?.[key]) ? res[key] : []);
-  // The API lists every retención account, null when nothing was booked to it.
   const sections = {
     debito: rows("debitofiscal").map(debito),
     nc_emitidas: rows("ncemitidas").map(debito),
@@ -57,17 +78,26 @@ async function run(args: string[]) {
       condicion: str(r.condicioniva),
       neto: cents(num(r.montoneto)),
     })),
+    exentas: rows("ngexentas").map((r) => ({
+      actividad: str(r.codactividad),
+      descripcion: str(r.descripcion),
+      // The spec gives the three entries under "" no individual field names.
+      detalle: Array.isArray(r[""]) ? r[""] : [],
+      ivasimple: str(r.ivasimple),
+    })),
+    // The API lists every retención account, null when nothing was booked to it.
     retenciones: rows("retenciones")
       .filter((r) => r.montoneto != null)
       .map((r) => ({ descripcion: str(r.descripcion), monto: cents(num(r.montoneto)) })),
-    // Booked negative (they reduce the saldo); shown as the amount suffered. ivatomableacuenta holds the IVA
-    // percepciones sufridas; the API's own percepciones section stayed empty for 2024-2026 (checked live in #77).
-    percepciones: rows("ivatomableacuenta").map((r) => ({
-      fecha: str(r.fecha).slice(0, 10),
-      cuit: str(r.cuit),
-      comprobante: str(r.numeropercepcion),
-      monto: cents(-num(r.montoneto)),
-    })),
+    // In #77's live check, percepciones was empty; IVA percepciones sufridas were booked negative in ivatomableacuenta.
+    percepciones: [
+      ...rows("percepciones").map((r) => percepcion(r, "percepciones", r.numeroretencion, num(r.montoneto))),
+      ...rows("ivatomableacuenta").map((r) =>
+        percepcion(r, "ivatomableacuenta", r.numeropercepcion, -num(r.montoneto)),
+      ),
+    ],
+    pagos_a_cuenta: rows("ivaacuenta").map(cuenta),
+    saldo_anterior: rows("saldoanterior").map(cuenta),
     inconsistencias: rows("inconsistencia").map((r) => ({
       memo: str(r.memo_inconsistencia),
       total: cents(num(r.total)),
@@ -80,7 +110,7 @@ async function run(args: string[]) {
 
 export const iva: Command = {
   name: "iva",
-  summary: "F2002 IVA por actividad of the active CUIT: débito, crédito, retenciones and percepciones",
+  summary: "F2002 IVA por actividad of the active CUIT: fiscal activity and saldo anterior",
   help,
   module: "IVA",
   run,
