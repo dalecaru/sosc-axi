@@ -164,8 +164,8 @@ Ventas, compras, cobros, pagos and movimientos book their own asientos: `asiento
 Master data of the active CUIT, read-only:
 
 ```sh
-sosc-axi clientes                                 # clientes and proveedores, 50 per page, each tagged cliente/proveedor/ambos
-sosc-axi clientes --tipo proveedor --pagina 2
+sosc-axi clientes                                 # clientes and proveedores, 50 per page, tagged cliente or proveedor
+sosc-axi clientes --tipo proveedor --pagina 2       # proveedor-only rows
 sosc-axi productos                                # id, price and IVA rate
 sosc-axi puntosventa                              # number and name
 sosc-axi cuentas                                  # plan de cuentas: ids for asientos, codes for mayor, tipo
@@ -173,6 +173,10 @@ sosc-axi cuentas banco                            # only cuentas whose code, nam
 sosc-axi centroscosto
 sosc-axi modificadores                            # grupos de modificadores with their modifier productos and prices
 ```
+
+The API cannot distinguish cliente-only rows from dual-role rows. Both are labeled `cliente` and excluded by `clientes --tipo proveedor`. Use the unfiltered `clientes` listing to find a known dual-role proveedor's ID.
+
+Without `--tipo`, `clientes` also scans the cliente list to label the requested rows. If the cliente list spans more than 50 non-empty API pages (2,500 rows at 50 per page), the command fails with `API_ERROR`. Use `--tipo cliente` to list clientes without classifying roles, or `--tipo proveedor` to list proveedor-only rows. `--tipo proveedor` scans both the combined and cliente lists on each request to paginate the filtered results, without the 50-page cap.
 
 Reference tables, read-only (`provincias`, `actividades` and `tipos` work right after login, no CUIT needed):
 
@@ -186,8 +190,6 @@ sosc-axi tipos creditofiscal bienes
 ```
 
 Searches drop accents: the API finds nothing when the text has them. Without the search text, both list everything.
-
-Without `--tipo`, `clientes` also reads both side lists in full to label rows, so it makes extra API calls. Above 2,500 rows per side it fails with `API_ERROR`; pass `--tipo` then.
 
 ## API spec
 

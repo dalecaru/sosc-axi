@@ -8,10 +8,11 @@ import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi clientes [--tipo cliente|proveedor] [--pagina <n>] [--registros <n>] [--usuario <email>]
 flags:
-  --tipo        cliente or proveedor (default both, each row labeled cliente, proveedor or ambos)
+  --tipo        cliente or proveedor (default all; proveedor lists only proveedor-only rows)
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
 Lists the clientes and proveedores of the active CUIT (\`sosc-axi cuits use\` selects it).
+The API cannot identify dual-role rows. They are labeled cliente and excluded by --tipo proveedor.
 examples:
   sosc-axi clientes
   sosc-axi clientes --tipo proveedor --pagina 2
@@ -29,23 +30,76 @@ async function run(args: string[]) {
   const tipo = oneOf("tipo", values.tipo, ["cliente", "proveedor"]);
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
-  // The API reads cliente=false as true, so only the wanted side is sent.
-  const sides = new URLSearchParams();
-  if (tipo !== "proveedor") sides.set("cliente", "true");
-  if (tipo !== "cliente") sides.set("proveedor", "true");
-
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
-  const listado = async (p: number, size: number) => {
-    const res = await api<{ paginas?: number; items?: Clipro[] }>(
+  const listado = async (p: number, size: number, membership = false) => {
+    const sides = membership || tipo === "cliente" ? "cliente=true" : "cliente=true&proveedor=true";
+    const res = await api<{ paginas?: unknown; items?: Clipro[] }>(
       `/cliente/listado?pagina=${p}&registros=${size}&${sides}`,
       { token: jwtc, usuario },
     );
-    return { rows: Array.isArray(res?.items) ? res.items : [], paginas: num(res?.paginas) };
+    const rows = Array.isArray(res?.items) ? res.items : undefined;
+    if (!membership && tipo !== "proveedor") return { rows: rows ?? [], paginas: num(res?.paginas) };
+
+    const error = `Invalid ${membership ? "cliente" : "combined"} list on page ${p}`;
+    if (!rows) throw new AxiError(`${error}: expected an items array`, "API_ERROR");
+    if (!rows.length) return { rows, paginas: 0 };
+    const count = res.paginas;
+    if (count === null || count === undefined) return { rows, paginas: p + 1, unknownEnd: true };
+    const paginas = typeof count === "number" || typeof count === "string" ? Number(count) : NaN;
+    if (!Number.isSafeInteger(paginas) || paginas < p) {
+      throw new AxiError(`${error}: expected paginas to be an integer of at least ${p}`, "API_ERROR");
+    }
+    return { rows, paginas };
+  };
+
+  // proveedor=true includes clientes even with cliente=false. Rows carry no role flags,
+  // so only IDs absent from the cliente listing can be identified as proveedor-only.
+  const clienteIds = async () => {
+    const seen = new Set<string>();
+    let reportedOverCap = false;
+    for (let p = 1, total = 1; p <= total; p++) {
+      if (tipo !== "proveedor" && p > 50) {
+        if (!reportedOverCap && !(await listado(p, 50, true)).rows.length) break;
+        throw new AxiError(
+          "The cliente list has more than 50 pages (2,500 rows); cannot distinguish proveedores",
+          "API_ERROR",
+          [
+            "Run with `--tipo cliente` to list clientes without classifying roles",
+            "Run with `--tipo proveedor` to list proveedor-only rows",
+          ],
+        );
+      }
+      const { rows, paginas, unknownEnd } = await listado(p, 50, true);
+      if (!rows.length) break;
+      for (const c of rows) seen.add(str(c.id));
+      if (!unknownEnd) reportedOverCap = paginas > 50;
+      total = paginas;
+    }
+    return seen;
   };
 
   let items: Clipro[];
   let paginas: number;
-  if (registros >= 16 && registros <= 50) {
+  if (tipo === "proveedor") {
+    const start = (pagina - 1) * registros;
+    let total = 0;
+    let clients: Set<string> | undefined;
+    items = [];
+    // Filter before cutting pages. Scan to the end for the filtered page count,
+    // but retain only the rows on the requested page.
+    for (let p = 1, last = 1; p <= last; p++) {
+      const page = await listado(p, 50);
+      if (!page.rows.length) break;
+      clients ??= await clienteIds();
+      for (const row of page.rows) {
+        if (clients.has(str(row.id))) continue;
+        if (total >= start && items.length < registros) items.push(row);
+        total++;
+      }
+      last = page.paginas;
+    }
+    paginas = Math.ceil(total / registros);
+  } else if (registros >= 16 && registros <= 50) {
     ({ rows: items, paginas } = await listado(pagina, registros));
   } else {
     // The API serves at least 16 and at most 50 rows per page whatever registros asks,
@@ -72,41 +126,20 @@ async function run(args: string[]) {
 
   if (!items.length) return { clientes: pagina > 1 ? `0 ${label} on page ${pagina}` : `0 ${label}` };
 
-  // Rows carry no cliente/proveedor flag, and the side lists page apart from this one,
-  // so a mixed listing labels rows against every page of both side lists.
-  const ids = async (side: string) => {
-    const seen = new Set<string>();
-    for (let p = 1, total = 1; p <= total; p++) {
-      if (p > 50)
-        throw new AxiError(`The ${side} list has more than 50 pages (2,500 rows); cannot label rows`, "API_ERROR", [
-          "Run with `--tipo cliente` or `--tipo proveedor` instead",
-        ]);
-      const page = await api<{ paginas?: number; items?: Clipro[] }>(
-        `/cliente/listado?pagina=${p}&registros=50&${side}=true`,
-        { token: jwtc, usuario },
-      );
-      const rows = Array.isArray(page?.items) ? page.items : [];
-      for (const c of rows) seen.add(str(c.id));
-      // An empty page ends the list even if paginas claims more.
-      total = rows.length ? num(page.paginas) : 0;
-    }
-    return seen;
-  };
-  const sideIds = tipo ? undefined : await Promise.all([ids("cliente"), ids("proveedor")]);
-  const tipoOf = (id: string) => {
-    if (!sideIds) return tipo;
-    const [c, p] = sideIds.map((s) => s.has(id));
-    if (!c && !p)
-      throw new AxiError(`Row ${id} is in neither the cliente nor the proveedor list; cannot label it`, "API_ERROR", [
-        "Run again, or with `--tipo cliente` or `--tipo proveedor`",
-      ]);
-    return c ? (p ? "ambos" : "cliente") : "proveedor";
-  };
+  const clients = tipo ? undefined : await clienteIds();
 
   return {
     cuit: cuit.cuit,
     count: `${items.length} ${label}, page ${pagina} of ${paginas}`,
-    clientes: items.map((c) => ({ id: str(c.id), cuit: str(c.cuit), nombre: str(c.clipro), tipo: tipoOf(str(c.id)) })),
+    clientes: items.map((c) => {
+      const id = str(c.id);
+      return {
+        id,
+        cuit: str(c.cuit),
+        nombre: str(c.clipro),
+        tipo: tipo ?? (clients?.has(id) ? "cliente" : "proveedor"),
+      };
+    }),
     ...(pagina < paginas ? { help: [`Run with \`--pagina ${pagina + 1}\` for more`] } : {}),
   };
 }

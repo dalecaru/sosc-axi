@@ -53,7 +53,7 @@ The raw API clears those rows if the list is omitted; the CLI rejects that reque
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
 JSON fields:
   fecha (AAAA-MM-DD; defaults to today on create), numero (document number), memo, uniqueid (caller-supplied operation ID)
-  idclipro (${party} id from \`sosc-axi clientes --tipo ${party}\`), idprovinciaiibb (\`sosc-axi provincias\`)
+  idclipro (${party} id from \`sosc-axi clientes\`), idprovinciaiibb (\`sosc-axi provincias\`)
   idcuenta (main caja or banco cuenta; defaults to company settings), idcentrocosto (company default on create)
   imputaciones[] (one per fondo: fv amount, optional cuid account ID; defaults to idcuenta)
   idcomprobante (create only): internal ID of an active ${document} for the same ${party}; invalid links return -14.
