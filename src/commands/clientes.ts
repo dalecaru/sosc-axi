@@ -44,6 +44,7 @@ async function run(args: string[]) {
     if (!rows) throw new AxiError(`${error}: expected an items array`, "API_ERROR");
     if (!rows.length) return { rows, paginas: 0 };
     const count = res.paginas;
+    if (count === null || count === undefined) return { rows, paginas: p + 1 };
     const paginas = typeof count === "number" || typeof count === "string" ? Number(count) : NaN;
     if (!Number.isSafeInteger(paginas) || paginas < p) {
       throw new AxiError(`${error}: expected paginas to be an integer of at least ${p}`, "API_ERROR");
