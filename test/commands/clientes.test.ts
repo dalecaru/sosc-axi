@@ -333,7 +333,11 @@ test.each(["default", "proveedor"])("%s listing rejects malformed cliente member
       ...combined,
       "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas, items: [{ id: 1 }] },
     });
-    await expectAxiError(clientes.run(args, undefined), "API_ERROR", /Invalid cliente list on page 1: expected paginas/);
+    await expectAxiError(
+      clientes.run(args, undefined),
+      "API_ERROR",
+      /Invalid cliente list on page 1: expected paginas/,
+    );
   }
 });
 
