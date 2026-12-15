@@ -53,6 +53,25 @@ export const date = (flag: string, value: string) => {
 
 export const nextDay = (d: string) => new Date(Date.parse(d) + 86_400_000).toJSON().slice(0, 10);
 
+/** The inclusive --desde/--hasta pair, in the user's dates, before any endpoint-specific adjustment. */
+export function dateRange(
+  values: Partial<Record<"desde" | "hasta" | "periodo" | "ejercicio", string>>,
+  exclusive: "periodo" | "ejercicio",
+  invocation: string,
+) {
+  const { desde, hasta } = values;
+  if (desde === undefined && hasta === undefined) return;
+  if (values[exclusive] !== undefined) {
+    throw new AxiError(`use --${exclusive} or --desde/--hasta, not both`, "VALIDATION_ERROR");
+  }
+  if (desde === undefined || hasta === undefined) {
+    throw new AxiError("--desde and --hasta go together", "VALIDATION_ERROR", [
+      `sosc-axi ${invocation} --desde 2026-01-01 --hasta 2026-01-31`,
+    ]);
+  }
+  return { from: date("desde", desde), to: date("hasta", hasta) };
+}
+
 const STRING = { type: "string" } as const;
 
 /** Comma-separated positive integers: --puntoventa 5,6, --cliente 582660. */
@@ -104,19 +123,12 @@ export async function listado(opts: {
       ["Use --desde/--hasta for the dates"],
     );
   }
-  const range = v.desde !== undefined || v.hasta !== undefined;
-  if (range && v.periodo !== undefined) {
-    throw new AxiError("use --periodo or --desde/--hasta, not both", "VALIDATION_ERROR");
-  }
-  if (range && (v.desde === undefined || v.hasta === undefined)) {
-    throw new AxiError("--desde and --hasta go together", "VALIDATION_ERROR", [
-      `sosc-axi ${command} --desde 2026-01-01 --hasta 2026-01-31`,
-    ]);
-  }
+  const range = dateRange(v, "periodo", command);
   const periodo = range ? "entre_fechas" : (oneOf("periodo", v.periodo, PERIODOS) ?? "mes");
   const pagina = positive("pagina", v.pagina, 1);
   const registros = positive("registros", v.registros, 50);
-  let [from, to] = range ? [date("desde", v.desde!), date("hasta", v.hasta!)] : [];
+  let from = range?.from;
+  let to = range?.to;
   if (filtered && !range) {
     // consulta requires dates: default to this month, like --periodo mes. sv-SE formats the local date as AAAA-MM-DD.
     to = new Date().toLocaleDateString("sv-SE");
@@ -126,9 +138,9 @@ export async function listado(opts: {
   // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
   const query = new URLSearchParams({ pagina: String((pagina - 1) * registros + 1), registros: String(registros) });
   if (range && !filtered) {
-    query.set("fecha_desde", from!);
+    query.set("fecha_desde", range.from);
     // The listing excludes fecha_hasta itself (the consulta includes it), so send the next day.
-    query.set("fecha_hasta", nextDay(to!));
+    query.set("fecha_hasta", nextDay(range.to));
   }
   const body = filtered
     ? {

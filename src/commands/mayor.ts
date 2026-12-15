@@ -2,22 +2,25 @@ import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
 import { activeCuit } from "../auth.ts";
-import { cents, num, positive, str, year } from "../comprobantes.ts";
+import { cents, dateRange, nextDay, num, positive, str, year } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
-const help = `usage: sosc-axi mayor <cuenta> [--ejercicio <AAAA>] [--pagina <n>] [--registros <n>] [--usuario <email>]
+const help = `usage: sosc-axi mayor <cuenta> [--ejercicio <AAAA> | --desde <fecha> --hasta <fecha>] [--pagina <n>] [--registros <n>] [--usuario <email>]
 flags:
-  --ejercicio   year in which the fiscal period closes (default current year)
+  --ejercicio   year in which the fiscal period closes (default current year when no range is given)
+  --desde       start date (AAAA-MM-DD, inclusive; requires --hasta)
+  --hasta       end date (AAAA-MM-DD, inclusive; cannot combine the range with --ejercicio)
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
 Lists the libro mayor (general ledger) movements of the active CUIT (\`sosc-axi cuits use\` selects it)
-for the whole fiscal period, using its actual start and end dates rather than the calendar year.
+for a date range or the whole fiscal period, using its actual start and end dates rather than the calendar year.
 <cuenta> is a code from \`sosc-axi cuentas\`, a prefix like 01.01.01, or 0 for all cuentas.
 \`sosc-axi sumasysaldos\` totals each cuenta between dates.
 examples:
   sosc-axi mayor 01.01.01.001.001
   sosc-axi mayor 01.01.01 --ejercicio 2025 --pagina 2
+  sosc-axi mayor 01.01.01 --desde 2025-09-01 --hasta 2025-09-30
 `;
 
 type Movimiento = Record<string, unknown>;
@@ -28,6 +31,8 @@ async function run(args: string[]) {
     args,
     {
       ejercicio: { type: "string" },
+      desde: { type: "string" },
+      hasta: { type: "string" },
       pagina: { type: "string" },
       registros: { type: "string" },
       usuario: { type: "string" },
@@ -40,7 +45,7 @@ async function run(args: string[]) {
       "Run `sosc-axi cuentas` to list cuenta codes",
     ]);
   }
-  const ejercicio = year("ejercicio", values.ejercicio ?? String(new Date().getFullYear()));
+  const range = dateRange(values, "ejercicio", "mayor 0");
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
   // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
@@ -50,10 +55,23 @@ async function run(args: string[]) {
     registros: String(registros),
   });
 
+  let path = "/mayor/listado";
+  let period: string;
+  if (range) {
+    // Both bounds are inclusive, but the API interprets each date one day early (confirmed live in #90).
+    query.set("fechadesde", nextDay(range.from));
+    query.set("fechahasta", nextDay(range.to));
+    period = `${range.from} to ${range.to}`;
+  } else {
+    const ejercicio = year("ejercicio", values.ejercicio ?? String(new Date().getFullYear()));
+    path += `/${ejercicio}`;
+    period = ejercicio;
+  }
+
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   let res: { items?: Movimiento[] };
   try {
-    res = await api(`/mayor/listado/${ejercicio}?${query}`, { token: jwtc, usuario });
+    res = await api(`${path}?${query}`, { token: jwtc, usuario });
   } catch (error) {
     // A cuenta the CUIT does not have crashes the API with "reading 'fechadesde'".
     if ((error as AxiError).code === "API_ERROR" && /fechadesde/.test((error as Error).message)) {
@@ -64,7 +82,7 @@ async function run(args: string[]) {
     throw error;
   }
   const items = Array.isArray(res?.items) ? res.items : [];
-  const when = `cuenta ${cuenta} in ${ejercicio}`;
+  const when = `cuenta ${cuenta} in ${period}`;
 
   if (!items.length)
     return { mayor: pagina > 1 ? `0 movimientos on page ${pagina} (${when})` : `0 movimientos for ${when}` };
@@ -87,7 +105,7 @@ async function run(args: string[]) {
 
 export const mayor: Command = {
   name: "mayor",
-  summary: "Libro mayor (general ledger) of the active CUIT for an ejercicio",
+  summary: "Libro mayor (general ledger) of the active CUIT for an ejercicio or date range",
   help,
   module: "Mayor",
   run,
