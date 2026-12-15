@@ -31,6 +31,32 @@ test("lists provincias", async () => {
   expect(calls[0]!.auth).toBe("Bearer u");
 });
 
+test("searches provincias with an encoded path segment and the selected user's token", async () => {
+  seed({
+    default: "ana@x.com",
+    accounts: {
+      "ana@x.com": { jwt: "u", cuits: [] },
+      "beto@x.com": { jwt: "b", cuits: [] },
+    },
+  });
+  const calls = mockApi({
+    "GET /provincia/listado/C%C3%B3rdoba%20%2F%20Capital": { items: [{ id: 1, provincia: "Córdoba" }] },
+  });
+  expect(await provincias.run(["Córdoba / Capital", "--usuario", "beto@x.com"], undefined)).toEqual({
+    count: "1 provincias",
+    provincias: [{ id: "1", provincia: "Córdoba" }],
+  });
+  expect(calls[0]!.auth).toBe("Bearer b");
+});
+
+test("rejects a second search argument", async () => {
+  await expectAxiError(
+    provincias.run(["Buenos", "Aires"], undefined),
+    "VALIDATION_ERROR",
+    "unexpected argument Aires for `provincias`",
+  );
+});
+
 test("empty listing", async () => {
   loggedIn();
   mockApi({ "GET /provincia/listado": { items: [] } });

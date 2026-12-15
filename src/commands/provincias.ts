@@ -5,18 +5,21 @@ import { str } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
-const help = `usage: sosc-axi provincias [--usuario <email>]
-Lists the provincias and their ids.
+const help = `usage: sosc-axi provincias [<busca>] [--usuario <email>]
+Lists the provincias and their ids. With <busca>, searches on the server.
 examples:
   sosc-axi provincias
+  sosc-axi provincias "Buenos Aires"
 `;
 
 type Provincia = { id: number; provincia: string };
 
 async function run(args: string[]) {
-  const { values } = parse("provincias", args, { usuario: { type: "string" } });
+  const { values, positionals } = parse("provincias", args, { usuario: { type: "string" } }, 1);
+  const [busca] = positionals;
   const [usuario, account] = resolveAccount(loadStore(), values.usuario);
-  const { items } = await api<{ items: Provincia[] }>("/provincia/listado", { token: account.jwt, usuario });
+  const path = `/provincia/listado${busca ? `/${encodeURIComponent(busca)}` : ""}`;
+  const { items } = await api<{ items: Provincia[] }>(path, { token: account.jwt, usuario });
 
   if (!items.length) return { provincias: "0 provincias" };
   return {

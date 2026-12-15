@@ -6,15 +6,17 @@ import { num, oneOf, positive, str } from "../comprobantes.ts";
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
-const help = `usage: sosc-axi clientes [--tipo cliente|proveedor] [--pagina <n>] [--registros <n>] [--usuario <email>]
+const help = `usage: sosc-axi clientes [--tipo cliente|proveedor] [--buscar <text>] [--pagina <n>] [--registros <n>] [--usuario <email>]
 flags:
   --tipo        cliente or proveedor (default all; proveedor lists only proveedor-only rows)
+  --buscar      search clientes and proveedores on the server
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
 Lists the clientes and proveedores of the active CUIT (\`sosc-axi cuits use\` selects it).
 The API cannot identify dual-role rows. They are labeled cliente and excluded by --tipo proveedor.
 examples:
   sosc-axi clientes
+  sosc-axi clientes --buscar "Banco de Galicia"
   sosc-axi clientes --tipo proveedor --pagina 2
 `;
 
@@ -23,6 +25,7 @@ type Clipro = { id?: unknown; cuit?: unknown; clipro?: unknown };
 async function run(args: string[]) {
   const { values } = parse("clientes", args, {
     tipo: { type: "string" },
+    buscar: { type: "string" },
     pagina: { type: "string" },
     registros: { type: "string" },
     usuario: { type: "string" },
@@ -31,10 +34,11 @@ async function run(args: string[]) {
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
+  const search = values.buscar === undefined ? "" : `&txbuscar=${encodeURIComponent(values.buscar)}`;
   const listado = async (p: number, size: number, membership = false) => {
     const sides = membership || tipo === "cliente" ? "cliente=true" : "cliente=true&proveedor=true";
     const res = await api<{ paginas?: unknown; items?: Clipro[] }>(
-      `/cliente/listado?pagina=${p}&registros=${size}&${sides}`,
+      `/cliente/listado?pagina=${p}&registros=${size}&${sides}${search}`,
       { token: jwtc, usuario },
     );
     const rows = Array.isArray(res?.items) ? res.items : undefined;

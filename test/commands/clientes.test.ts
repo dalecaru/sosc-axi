@@ -33,6 +33,37 @@ test("lists clientes and proveedores by default, labeling each row's tipo", asyn
   expect(out.help).toBeUndefined();
 });
 
+test("--buscar filters the requested page and the cliente membership scan", async () => {
+  loggedIn();
+  const search = "&txbuscar=Jos%C3%A9%20%26%20Hijos";
+  mockApi({
+    [`GET /cliente/listado?pagina=2&registros=16&cliente=true&proveedor=true${search}`]: {
+      paginas: 3,
+      items: [
+        { id: 9, clipro: "José & Hijos" },
+        { id: 10, clipro: "José & Hijos SRL" },
+      ],
+    },
+    [`GET /cliente/listado?pagina=1&registros=50&cliente=true${search}`]: {
+      paginas: 2,
+      items: [{ id: 8 }],
+    },
+    [`GET /cliente/listado?pagina=2&registros=50&cliente=true${search}`]: {
+      paginas: 2,
+      items: [{ id: 9 }],
+    },
+  });
+  expect(await clientes.run(["--buscar", "José & Hijos", "--pagina", "2", "--registros", "16"], undefined)).toEqual({
+    cuit: "20123456789",
+    count: "2 clientes, page 2 of 3",
+    clientes: [
+      { id: "9", cuit: "", nombre: "José & Hijos", tipo: "cliente" },
+      { id: "10", cuit: "", nombre: "José & Hijos SRL", tipo: "proveedor" },
+    ],
+    help: ["Run with `--pagina 3` for more"],
+  });
+});
+
 test("labels overlapping ids as cliente even when they sit on different pages", async () => {
   loggedIn();
   mockApi({
@@ -139,6 +170,25 @@ test("--tipo proveedor excludes clientes before paginating and counts only prove
   expect(last.count).toBe("1 proveedores, page 3 of 3");
   expect(last.help).toBeUndefined();
   expect(await clientes.run([...args, "--pagina", "4"], undefined)).toEqual({ clientes: "0 proveedores on page 4" });
+});
+
+test("--buscar with --tipo proveedor pages only matching proveedor-only rows", async () => {
+  loggedIn();
+  mockApi({
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true&txbuscar=Acme": {
+      paginas: 2,
+      items: [{ id: 1 }, { id: 2 }],
+    },
+    "GET /cliente/listado?pagina=2&registros=50&cliente=true&proveedor=true&txbuscar=Acme": {
+      paginas: 2,
+      items: [{ id: 3 }],
+    },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&txbuscar=Acme": { paginas: 1, items: [{ id: 1 }] },
+  });
+  const args = ["--buscar", "Acme", "--tipo", "proveedor", "--registros", "1", "--pagina", "2"];
+  const out = (await clientes.run(args, undefined)) as Record<string, unknown>;
+  expect(idsOf(out)).toEqual([3]);
+  expect(out.count).toBe("1 proveedores, page 2 of 2");
 });
 
 test("--tipo proveedor uses cliente membership beyond 50 pages", async () => {
