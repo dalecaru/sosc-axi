@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.1.7](https://github.com/dalecaru/sosc-axi/compare/sosc-axi-v0.1.6...sosc-axi-v0.1.7) (2026-12-15)
+
+
+### Features
+
+* **asientos,mayor:** support inclusive date ranges ([#117](https://github.com/dalecaru/sosc-axi/issues/117)) ([4655e73](https://github.com/dalecaru/sosc-axi/commit/4655e737af6024bc5b9933a7c21a9daaaeaa01a0))
+* **clientes,provincias:** add server-side search ([#115](https://github.com/dalecaru/sosc-axi/issues/115)) ([eac69eb](https://github.com/dalecaru/sosc-axi/commit/eac69eb7f748c955eb83d9f3e0666bdf2bb29d4b))
+* **commands:** add movimientos command for funds movements ([#73](https://github.com/dalecaru/sosc-axi/issues/73)) ([1ec9d22](https://github.com/dalecaru/sosc-axi/commit/1ec9d220bf8987aa6ae45a27fd93ab982ffebc28))
+* **comprobantes:** exclude deleted ventas and compras server-side ([#118](https://github.com/dalecaru/sosc-axi/issues/118)) ([6515b36](https://github.com/dalecaru/sosc-axi/commit/6515b36b2a92373cceb706947a7ceea35b33461b))
+* expose additional listing filters ([#116](https://github.com/dalecaru/sosc-axi/issues/116)) ([b792609](https://github.com/dalecaru/sosc-axi/commit/b792609d7639c6f352b05c39d0065834707dcd70))
+
+
+### Bug Fixes
+
+* **api:** recognize HTTP 200 authentication failures ([#114](https://github.com/dalecaru/sosc-axi/issues/114)) ([43b8d9e](https://github.com/dalecaru/sosc-axi/commit/43b8d9e4a4d65d0141548a12432c5af24e3691ee)), refs [#74](https://github.com/dalecaru/sosc-axi/issues/74)
+* **cli:** align help and response parsing with the OpenAPI spec ([#113](https://github.com/dalecaru/sosc-axi/issues/113)) ([3a3daf3](https://github.com/dalecaru/sosc-axi/commit/3a3daf33925b0d935cefa7d8bc8326819d577665))
+* **clientes:** list only proveedor-only rows for --tipo proveedor ([#111](https://github.com/dalecaru/sosc-axi/issues/111)) ([6d1c1c9](https://github.com/dalecaru/sosc-axi/commit/6d1c1c9a89afb205007ae30da1b2ac53cd931153))
+* **cli:** refuse lossy view --body export of sub-cent amounts ([#95](https://github.com/dalecaru/sosc-axi/issues/95)) ([357f646](https://github.com/dalecaru/sosc-axi/commit/357f646699eed078f7e2155efa3be28750077b9e))
+* **cobros:** align cobro and pago bodies with the CobroPut and PagoPut specs ([#107](https://github.com/dalecaru/sosc-axi/issues/107)) ([2e930c3](https://github.com/dalecaru/sosc-axi/commit/2e930c391a99a2a8c7dcaa602bc34137df61b193))
+* **commands:** confirm ventas archive and email API responses ([#99](https://github.com/dalecaru/sosc-axi/issues/99)) ([30ed55d](https://github.com/dalecaru/sosc-axi/commit/30ed55da91376b3b902dbec87c7f417db941e8f6))
+* **commands:** make eventanilla --hasta inclusive ([#103](https://github.com/dalecaru/sosc-axi/issues/103)) ([5b06bea](https://github.com/dalecaru/sosc-axi/commit/5b06beab4a6b31dcf17451af46aeb903764609e6))
+* **commands:** report ventas cae state from spec CaeGet fields ([#96](https://github.com/dalecaru/sosc-axi/issues/96)) ([388f947](https://github.com/dalecaru/sosc-axi/commit/388f9477b72389a090f5261e60c01d0cdde8a7fb))
+* **commands:** respect clientes and cuentas row limits ([#102](https://github.com/dalecaru/sosc-axi/issues/102)) ([90c5327](https://github.com/dalecaru/sosc-axi/commit/90c5327edad48ea83e54e57f003e2a40627a7996))
+* **commands:** use user token for tipos, provincias, actividades catalogs ([#101](https://github.com/dalecaru/sosc-axi/issues/101)) ([0b913f9](https://github.com/dalecaru/sosc-axi/commit/0b913f9da49a07f70770686ae00de469a8a758e5))
+* **compras:** export purchases with productos via view --body ([#112](https://github.com/dalecaru/sosc-axi/issues/112)) ([08e5fd1](https://github.com/dalecaru/sosc-axi/commit/08e5fd19b05e78305dfb10ff752bec009926c486))
+* **comprobantes:** align venta and compra invoice validation with the spec ([#108](https://github.com/dalecaru/sosc-axi/issues/108)) ([4c65b89](https://github.com/dalecaru/sosc-axi/commit/4c65b895d5a296e6f16d6567216c600237d81fc2))
+* **comprobantes:** treat negative ids from PUT/DELETE as rejections ([#100](https://github.com/dalecaru/sosc-axi/issues/100)) ([7399488](https://github.com/dalecaru/sosc-axi/commit/7399488ce216a23e960839afb287033457cd7793))
+* **cuits:** handle disabled CUITs ([#104](https://github.com/dalecaru/sosc-axi/issues/104)) ([0d1a0e4](https://github.com/dalecaru/sosc-axi/commit/0d1a0e4a66f82157bd917bd64fa5ce46b7f1d9f1))
+* **iva:** report percepciones and remaining F2002 sections ([#109](https://github.com/dalecaru/sosc-axi/issues/109)) ([02b5994](https://github.com/dalecaru/sosc-axi/commit/02b599459b5687572853ec2864c25cfbf64c5301))
+* **libroiva:** exclude deleted comprobantes ([#110](https://github.com/dalecaru/sosc-axi/issues/110)) ([27ec8bf](https://github.com/dalecaru/sosc-axi/commit/27ec8bf05ea4a91d0572acef1d830f9d01152875))
+* re-verify API workarounds against live API ([#77](https://github.com/dalecaru/sosc-axi/issues/77)) ([#98](https://github.com/dalecaru/sosc-axi/issues/98)) ([d17cf52](https://github.com/dalecaru/sosc-axi/commit/d17cf527ca201cd785b71813ba6ed6aeceb929a4))
+* **view:** export body IDs as integers ([#106](https://github.com/dalecaru/sosc-axi/issues/106)) ([8f5ec00](https://github.com/dalecaru/sosc-axi/commit/8f5ec00295534f7a591d02e81fa8691c691a4b23)), refs [#87](https://github.com/dalecaru/sosc-axi/issues/87)
+
 ## [0.1.6](https://github.com/dalecaru/sosc-axi/compare/sosc-axi-v0.1.5...sosc-axi-v0.1.6) (2026-12-11)
 
 
