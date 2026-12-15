@@ -95,6 +95,17 @@ const DETALLE = {
   productos: [],
 };
 
+const PRODUCTO = {
+  id: 91,
+  idproducto: 401,
+  idunidad: 7,
+  idcuenta: 24913054,
+  cantidad: 2,
+  unitario: 1.23,
+  alicuota: 21,
+};
+const NETO_PRODUCTO = { identificador: "neto", alicuota: 21, montodebe: 2.46, montohaber: 0, idcuenta: 24913054 };
+
 describe("view", () => {
   test("shows one compra, and the date of a deleted one", async () => {
     loggedIn();
@@ -160,10 +171,75 @@ describe("view", () => {
     expect(out.descuento).toBe(5);
   });
 
-  test("--body refuses a compra with productos", async () => {
+  test("--body of a detailed nota de crédito passes create validation without rebooking its neto", async () => {
+    const out = await body({
+      cabecera: { ...DETALLE.cabecera, fcncnd: "C" },
+      productos: [PRODUCTO],
+      imputaciones: [{ ...NETO_PRODUCTO, montodebe: 0, montohaber: 2.46 }],
+    });
+    expect(out.productos).toEqual([{ id: 401, u: 7, cuid: "24913054", fc: 2, fu: 1.23, fa: 21 }]);
+    expect(out.imputaciones).toEqual([]);
+    expect((await run(["create", "--file", file(out), "--dry-run"])).body).toMatchObject(out);
+  });
+
+  test("--body sends products and separate bookings on the same cuenta through update", async () => {
+    const out = await body({
+      ...DETALLE,
+      productos: [PRODUCTO, { ...PRODUCTO, idproducto: "402", cantidad: "3", unitario: "0.1", alicuota: "21" }],
+      imputaciones: [
+        NETO_PRODUCTO,
+        { ...NETO_PRODUCTO, montodebe: 0.3, alicuota: 0 },
+        { ...NETO_PRODUCTO, montodebe: 0.3 },
+        NETO_PRODUCTO, // Separately entered neto with the same cuenta, rate and amount as a generated row.
+        ...DETALLE.imputaciones,
+      ],
+    });
+    expect(out.productos).toEqual([
+      { id: 401, u: 7, cuid: "24913054", fc: 2, fu: 1.23, fa: 21 },
+      { id: 402, u: 7, cuid: "24913054", fc: 3, fu: 0.1, fa: 21 },
+    ]);
+    expect(out.imputaciones).toEqual([
+      {
+        cuid: "24913054",
+        imputa: [
+          { i: "neto", a: 0, v: 0.3, cuid: "24913054" },
+          { i: "neto", a: 21, v: 2.46, cuid: "24913054" },
+          { i: "neto", a: 10.5, v: 13404.9, cuid: "24913054" },
+        ],
+      },
+      {
+        cuid: "14389675",
+        imputa: [
+          { i: "percepcionotra", a: 0, v: 536.2, cuid: "14389675" },
+          { i: "percepcionotra", a: 0, v: -0.02, cuid: "14389675" },
+        ],
+      },
+    ]);
+    const calls = mockApi({ "GET /asiento/detalle/5": asiento(4), "PUT /compra/5": { id: 5 } });
+    await run(["update", "5", "--file", file(out)]);
+    expect(calls[1]).toMatchObject({ method: "PUT", body: out });
+  });
+
+  test.each([
+    [{ idproducto: undefined }, "idproducto"],
+    [{ idunidad: undefined }, "idunidad"],
+    [{ idcuenta: null }, "idcuenta"],
+    [{ cantidad: null }, "cantidad"],
+    [{ unitario: "invalid" }, "unitario"],
+    [{ alicuota: null }, "alicuota"],
+  ])("--body refuses a product with unrecoverable fields: %j", async (patch, field) => {
     loggedIn();
-    mockApi({ "GET /compra/detalle/5": { ...DETALLE, productos: [{ producto: "x" }] } });
-    await expectAxiError(run(["view", "5", "--body"]), "VALIDATION_ERROR", "has productos");
+    mockApi({ "GET /compra/detalle/5": { ...DETALLE, productos: [{ ...PRODUCTO, ...patch }] } });
+    await expectAxiError(run(["view", "5", "--body"]), "VALIDATION_ERROR", field);
+  });
+
+  test.each([
+    [[{ ...NETO_PRODUCTO, montodebe: 2.461 }], "could not match each product"],
+    [[NETO_PRODUCTO, { ...NETO_PRODUCTO, montodebe: 1.234 }], "at most 2 decimals"],
+  ])("--body refuses lossy reconciliation of %j", async (imputaciones, reason) => {
+    loggedIn();
+    mockApi({ "GET /compra/detalle/5": { ...DETALLE, productos: [PRODUCTO], imputaciones } });
+    await expectAxiError(run(["view", "5", "--body"]), "VALIDATION_ERROR", reason);
   });
 
   test("--body of an unknown id is NOT_FOUND; other errors pass through", async () => {
@@ -175,7 +251,7 @@ describe("view", () => {
     });
     await expectAxiError(run(["view", "1", "--body"]), "NOT_FOUND", "compra 1 not found");
     await expectAxiError(run(["view", "2", "--body"]), "API_ERROR", "boom");
-    expect((await body(null)).imputaciones).toEqual([]);
+    await expectAxiError(run(["view", "3", "--body"]), "VALIDATION_ERROR", "can't export --body");
   });
 });
 

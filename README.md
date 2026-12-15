@@ -111,6 +111,8 @@ sosc-axi compras update 931760031 --file compra.json   # replace it with the who
 sosc-axi compras delete 931760031 --yes                # marks it deleted; a second delete is a no-op
 ```
 
+`view --body` includes products and leaves out the `neto` rows SOS Contador regenerates from them. Separately booked amounts stay in `imputaciones`. The export fails if the product fields or their generated rows cannot be recovered from the detail.
+
 `fcncnd` is one letter (`F`, `C` nota de crédito, `D` nota de débito, `R` recibo). `fechaiva` is required, and the API does not return it, so `--body` sets it to `fecha`. The API does not refuse a repeated número. `update` and `delete` check the id is a compra first; deleted ones behave like deleted cobros.
 
 ## Cuenta corriente
