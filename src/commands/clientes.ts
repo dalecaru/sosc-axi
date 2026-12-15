@@ -30,16 +30,18 @@ async function run(args: string[]) {
   const tipo = oneOf("tipo", values.tipo, ["cliente", "proveedor"]);
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
-  const clientesOnly = "cliente=true";
-  const all = "cliente=true&proveedor=true";
-
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
-  const listado = async (p: number, size: number, sides = tipo === "cliente" ? clientesOnly : all) => {
+  const listado = async (p: number, size: number, membership = false) => {
+    const sides = membership || tipo === "cliente" ? "cliente=true" : "cliente=true&proveedor=true";
     const res = await api<{ paginas?: number; items?: Clipro[] }>(
       `/cliente/listado?pagina=${p}&registros=${size}&${sides}`,
       { token: jwtc, usuario },
     );
-    return { rows: Array.isArray(res?.items) ? res.items : [], paginas: num(res?.paginas) };
+    const rows = Array.isArray(res?.items) ? res.items : undefined;
+    if (membership && !rows) {
+      throw new AxiError(`Invalid cliente list on page ${p}: expected an items array`, "API_ERROR");
+    }
+    return { rows: rows ?? [], paginas: num(res?.paginas) };
   };
 
   // proveedor=true includes clientes even with cliente=false. Rows carry no role flags,
@@ -47,13 +49,13 @@ async function run(args: string[]) {
   const clienteIds = async () => {
     const seen = new Set<string>();
     for (let p = 1, total = 1; p <= total; p++) {
-      if (p > 50)
+      if (tipo !== "proveedor" && p > 50)
         throw new AxiError(
           "The cliente list has more than 50 pages (2,500 rows); cannot distinguish proveedores",
           "API_ERROR",
           ["Run with `--tipo cliente` to list clientes without classifying roles"],
         );
-      const { rows, paginas } = await listado(p, 50, clientesOnly);
+      const { rows, paginas } = await listado(p, 50, true);
       if (!rows.length) break;
       for (const c of rows) seen.add(str(c.id));
       total = paginas;

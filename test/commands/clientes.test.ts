@@ -70,7 +70,7 @@ test("stops paging the cliente list at its first empty page, whatever paginas cl
   expect(calls).toHaveLength(3);
 });
 
-test("gives up after 50 pages of the cliente list instead of mislabeling rows", async () => {
+test("the default listing gives up after 50 cliente pages instead of mislabeling rows", async () => {
   loggedIn();
   const endless = Object.fromEntries(
     Array.from({ length: 51 }, (_, i) => [
@@ -120,6 +120,17 @@ test("--tipo proveedor excludes clientes before paginating and counts only prove
   expect(last.count).toBe("1 proveedores, page 3 of 3");
   expect(last.help).toBeUndefined();
   expect(await clientes.run([...args, "--pagina", "4"], undefined)).toEqual({ clientes: "0 proveedores on page 4" });
+});
+
+test("--tipo proveedor uses cliente membership beyond 50 pages", async () => {
+  loggedIn();
+  mockApi({
+    ...pages(2501),
+    ...Object.fromEntries(Object.entries(pages(2502)).map(([path, page]) => [`${path}&proveedor=true`, page])),
+  });
+  const out = (await clientes.run(["--tipo", "proveedor"], undefined)) as Record<string, unknown>;
+  expect(idsOf(out)).toEqual([2501]);
+  expect(out.count).toBe("1 proveedores, page 1 of 1");
 });
 
 test("--tipo cliente asks only for clientes", async () => {
@@ -272,8 +283,29 @@ test("labels mixed rows proveedor when the cliente list is empty", async () => {
       paginas: 1,
       items: [{ id: 5, cuit: "1", clipro: "Ana" }],
     },
-    "GET /cliente/listado?pagina=1&registros=50&cliente=true": new Response(""),
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { items: [] },
   });
-  const out = (await clientes.run([], undefined)) as Record<string, unknown>;
-  expect(out.clientes).toEqual([{ id: "5", cuit: "1", nombre: "Ana", tipo: "proveedor" }]);
+  const expected = [{ id: "5", cuit: "1", nombre: "Ana", tipo: "proveedor" }];
+  expect(await clientes.run([], undefined)).toMatchObject({ clientes: expected });
+  expect(await clientes.run(["--tipo", "proveedor"], undefined)).toMatchObject({ clientes: expected });
+});
+
+test.each(["default", "proveedor"])("%s listing rejects malformed cliente membership pages", async (tipo) => {
+  loggedIn();
+  const args = tipo === "default" ? [] : ["--tipo", tipo];
+  const combined = {
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
+      paginas: 1,
+      items: [{ id: 1 }, { id: 2 }],
+    },
+  };
+  mockApi({ ...combined, "GET /cliente/listado?pagina=1&registros=50&cliente=true": new Response("") });
+  await expectAxiError(clientes.run(args, undefined), "API_ERROR", "Invalid cliente list on page 1");
+
+  mockApi({
+    ...combined,
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 2, items: [{ id: 1 }] },
+    "GET /cliente/listado?pagina=2&registros=50&cliente=true": { paginas: 2, items: { id: 2 } },
+  });
+  await expectAxiError(clientes.run(args, undefined), "API_ERROR", "Invalid cliente list on page 2");
 });
