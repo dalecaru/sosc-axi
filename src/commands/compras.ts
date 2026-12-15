@@ -39,7 +39,7 @@ flags:
   --numero      número or range, e.g. 33 or 30-40
   --puntoventa  punto de venta numbers of the proveedor, comma-separated
   --tipo        F, C (nota de crédito), D (nota de débito), R (recibo), comma-separated
-  --proveedor   proveedor ids (\`sosc-axi clientes --tipo proveedor\`), comma-separated
+  --proveedor   proveedor ids (\`sosc-axi clientes\`), comma-separated
   --body        print the compra as JSON, the shape create and update take
   --file        JSON body of the compra (PUT /compra in the API docs), - reads stdin
   --yes         confirm the delete
@@ -51,7 +51,7 @@ without --periodo.
 or \`create\` (a copy; \`uniqueid\`, generated unless the JSON has one, keeps a retry from creating it twice).
 The API does not return fechaiva, so --body sets it to fecha: fix it if the compra goes to another IVA period.
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
-JSON: fecha and fechaiva (AAAA-MM-DD), idclipro (\`sosc-axi clientes --tipo proveedor\`) or cuitclipro,
+JSON: fecha and fechaiva (AAAA-MM-DD), idclipro (\`sosc-axi clientes\`) or cuitclipro,
 fcncnd (F, C, D, R), letra (A, B, C, E, M, O), puntoventa, numero, idcuenta (main cuenta), idcentrocosto,
 idprovinciaiibb, memo, referencia, descuento, uniqueid, controlainconsistencia,
 imputaciones[]: {cuid, imputa: [{i, a, v, cuid}]} or a single line object in imputa.

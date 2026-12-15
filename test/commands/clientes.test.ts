@@ -21,10 +21,9 @@ test("lists clientes and proveedores by default, labeling each row's tipo", asyn
       ],
     },
     "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1, items: [{ id: 8 }] },
-    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [{ id: 7 }] },
   });
   const out = (await clientes.run([], undefined)) as Record<string, unknown>;
-  expect(calls.map((c) => c.auth)).toEqual(["Bearer jwtc-11", "Bearer jwtc-11", "Bearer jwtc-11"]);
+  expect(calls.map((c) => c.auth)).toEqual(["Bearer jwtc-11", "Bearer jwtc-11"]);
   expect(out.cuit).toBe("20123456789");
   expect(out.count).toBe("2 clientes, page 1 of 1");
   expect(out.clientes).toEqual([
@@ -34,7 +33,7 @@ test("lists clientes and proveedores by default, labeling each row's tipo", asyn
   expect(out.help).toBeUndefined();
 });
 
-test("labels ambos for ids in both lists, even when they sit on different pages", async () => {
+test("labels overlapping ids as cliente even when they sit on different pages", async () => {
   loggedIn();
   mockApi({
     "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
@@ -48,16 +47,15 @@ test("labels ambos for ids in both lists, even when they sit on different pages"
     },
     "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 2, items: [{ id: 1 }] },
     "GET /cliente/listado?pagina=2&registros=50&cliente=true": { paginas: 2, items: [{ id: 3 }] },
-    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [{ id: 3 }, { id: 4 }] },
   });
   const out = (await clientes.run(["--pagina", "2", "--registros", "2"], undefined)) as Record<string, unknown>;
   expect(out.clientes).toEqual([
-    { id: "3", cuit: "1", nombre: "Both", tipo: "ambos" },
+    { id: "3", cuit: "1", nombre: "Both", tipo: "cliente" },
     { id: "4", cuit: "2", nombre: "Prov", tipo: "proveedor" },
   ]);
 });
 
-test("stops paging a side list at its first empty page, whatever paginas claims", async () => {
+test("stops paging the cliente list at its first empty page, whatever paginas claims", async () => {
   loggedIn();
   const calls = mockApi({
     "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
@@ -66,28 +64,13 @@ test("stops paging a side list at its first empty page, whatever paginas claims"
     },
     "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1e9, items: [{ id: 5 }] },
     "GET /cliente/listado?pagina=2&registros=50&cliente=true": { paginas: 1e9, items: [] },
-    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [] },
   });
   const out = (await clientes.run([], undefined)) as Record<string, unknown>;
   expect(out.clientes).toEqual([{ id: "5", cuit: "1", nombre: "Ana", tipo: "cliente" }]);
-  expect(calls).toHaveLength(4);
+  expect(calls).toHaveLength(3);
 });
 
-test("fails instead of guessing a tipo for a row in neither side list", async () => {
-  loggedIn();
-  mockApi({
-    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
-      paginas: 1,
-      items: [{ id: 5, cuit: "1", clipro: "Gone" }],
-    },
-    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1, items: [{ id: 6 }] },
-    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [{ id: 7 }] },
-  });
-  const error = await expectAxiError(clientes.run([], undefined), "API_ERROR", "neither");
-  expect(error.suggestions.join()).toContain("--tipo");
-});
-
-test("gives up after 50 pages of a side list instead of mislabeling rows", async () => {
+test("gives up after 50 pages of the cliente list instead of mislabeling rows", async () => {
   loggedIn();
   const endless = Object.fromEntries(
     Array.from({ length: 51 }, (_, i) => [
@@ -100,7 +83,6 @@ test("gives up after 50 pages of a side list instead of mislabeling rows", async
       paginas: 1,
       items: [{ id: 5, cuit: "1", clipro: "Ana" }],
     },
-    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 1, items: [] },
     ...endless,
   });
   const error = await expectAxiError(clientes.run([], undefined), "API_ERROR", "more than 50 pages (2,500 rows)");
@@ -108,18 +90,36 @@ test("gives up after 50 pages of a side list instead of mislabeling rows", async
   expect(calls.filter((c) => c.path.endsWith("registros=50&cliente=true"))).toHaveLength(50);
 });
 
-test("--tipo proveedor asks only for proveedores and labels them so", async () => {
+test("--tipo proveedor excludes clientes before paginating and counts only proveedor-only rows", async () => {
   loggedIn();
   mockApi({
-    "GET /cliente/listado?pagina=2&registros=50&proveedor=true": {
-      paginas: 3,
-      items: [{ id: 9, cuit: "1", clipro: "Acme" }],
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
+      paginas: 2,
+      items: [{ id: 1 }, { id: 51 }, { id: 52 }, ...range(2, 49).map((id) => ({ id }))],
     },
+    "GET /cliente/listado?pagina=2&registros=50&cliente=true&proveedor=true": {
+      paginas: 2,
+      items: [{ id: 0 }, { id: 49 }, { id: 53, cuit: "1", clipro: "Acme" }, { id: 50 }, { id: 54 }, { id: 55 }],
+    },
+    ...pages(51),
   });
-  const out = (await clientes.run(["--tipo", "proveedor", "--pagina", "2"], undefined)) as Record<string, unknown>;
-  expect(out.clientes).toEqual([{ id: "9", cuit: "1", nombre: "Acme", tipo: "proveedor" }]);
-  expect(out.count).toBe("1 proveedores, page 2 of 3");
-  expect(out.help).toEqual(["Run with `--pagina 3` for more"]);
+  const args = ["--tipo", "proveedor", "--registros", "2"];
+  const first = (await clientes.run(args, undefined)) as Record<string, unknown>;
+  expect(idsOf(first)).toEqual([51, 52]);
+  expect(first.count).toBe("2 proveedores, page 1 of 3");
+  expect(first.help).toEqual(["Run with `--pagina 2` for more"]);
+
+  const second = (await clientes.run([...args, "--pagina", "2"], undefined)) as Record<string, unknown>;
+  expect(idsOf(second)).toEqual([53, 54]);
+  expect((second.clientes as unknown[])[0]).toEqual({ id: "53", cuit: "1", nombre: "Acme", tipo: "proveedor" });
+  expect(second.count).toBe("2 proveedores, page 2 of 3");
+  expect(second.help).toEqual(["Run with `--pagina 3` for more"]);
+
+  const last = (await clientes.run([...args, "--pagina", "3"], undefined)) as Record<string, unknown>;
+  expect(idsOf(last)).toEqual([55]);
+  expect(last.count).toBe("1 proveedores, page 3 of 3");
+  expect(last.help).toBeUndefined();
+  expect(await clientes.run([...args, "--pagina", "4"], undefined)).toEqual({ clientes: "0 proveedores on page 4" });
 });
 
 test("--tipo cliente asks only for clientes", async () => {
@@ -200,16 +200,18 @@ test("an empty later page says so", async () => {
 
 test("an empty --tipo proveedor listing says no proveedores", async () => {
   loggedIn();
-  mockApi({ "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 0, items: [] } });
+  mockApi({ "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": { paginas: 0, items: [] } });
   expect(await clientes.run(["--tipo", "proveedor"], undefined)).toEqual({ clientes: "0 proveedores" });
 });
 
-test("an empty later --tipo proveedor page says no proveedores", async () => {
+test("--tipo proveedor says no proveedores when every row is also in the cliente list", async () => {
   loggedIn();
-  mockApi({ "GET /cliente/listado?pagina=4&registros=50&proveedor=true": { paginas: 3, items: [] } });
-  expect(await clientes.run(["--tipo", "proveedor", "--pagina", "4"], undefined)).toEqual({
-    clientes: "0 proveedores on page 4",
+  const response = { paginas: 1, items: [{ id: 1 }, { id: 2 }] };
+  mockApi({
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": response,
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": response,
   });
+  expect(await clientes.run(["--tipo", "proveedor"], undefined)).toEqual({ clientes: "0 proveedores" });
 });
 
 test("rejects a bad --tipo or --pagina before calling the API", async () => {
@@ -263,7 +265,7 @@ test("a short page ends the collection whatever paginas claims", async () => {
   expect(paths(calls)).toEqual([1]);
 });
 
-test("a side list with an empty body or no items array ends there", async () => {
+test("labels mixed rows proveedor when the cliente list is empty", async () => {
   loggedIn();
   mockApi({
     "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
@@ -271,7 +273,7 @@ test("a side list with an empty body or no items array ends there", async () => 
       items: [{ id: 5, cuit: "1", clipro: "Ana" }],
     },
     "GET /cliente/listado?pagina=1&registros=50&cliente=true": new Response(""),
-    "GET /cliente/listado?pagina=1&registros=50&proveedor=true": { paginas: 2, items: {} },
   });
-  await expectAxiError(clientes.run([], undefined), "API_ERROR", "Row 5 is in neither");
+  const out = (await clientes.run([], undefined)) as Record<string, unknown>;
+  expect(out.clientes).toEqual([{ id: "5", cuit: "1", nombre: "Ana", tipo: "proveedor" }]);
 });

@@ -164,8 +164,8 @@ Ventas, compras, cobros, pagos and movimientos book their own asientos: `asiento
 Master data of the active CUIT, read-only:
 
 ```sh
-sosc-axi clientes                                 # clientes and proveedores, 50 per page, each tagged cliente/proveedor/ambos
-sosc-axi clientes --tipo proveedor --pagina 2
+sosc-axi clientes                                 # clientes and proveedores, 50 per page, tagged cliente or proveedor
+sosc-axi clientes --tipo proveedor --pagina 2       # proveedor-only rows
 sosc-axi productos                                # id, price and IVA rate
 sosc-axi puntosventa                              # number and name
 sosc-axi cuentas                                  # plan de cuentas: ids for asientos, codes for mayor, tipo
@@ -173,6 +173,8 @@ sosc-axi cuentas banco                            # only cuentas whose code, nam
 sosc-axi centroscosto
 sosc-axi modificadores                            # grupos de modificadores with their modifier productos and prices
 ```
+
+The API cannot distinguish cliente-only rows from dual-role rows. Both are labeled `cliente` and excluded by `clientes --tipo proveedor`. Use the unfiltered `clientes` listing to find a known dual-role proveedor's ID.
 
 Reference tables, read-only (`provincias`, `actividades` and `tipos` work right after login, no CUIT needed):
 
