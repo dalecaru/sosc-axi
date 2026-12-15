@@ -82,6 +82,16 @@ describe("listado", () => {
     expect(out.help).toEqual(["Run with `--pagina 3` for more"]);
   });
 
+  test("omits rows still marked deleted on a full GET page requested with anuladas", async () => {
+    loggedIn();
+    mockApi({
+      "GET /x/mes?pagina=1&registros=2&anuladas=1": { items: [{ id: 1, eliminado: true }, { id: 2 }] },
+    });
+    const out = await run(["--registros", "2"]);
+    expect(out.compras).toMatchObject([{ id: "2" }]);
+    expect(out.help).toEqual(["Run with `--pagina 2` for more"]);
+  });
+
   test("filters deleted pagos locally and still hints the next page when the API page was full", async () => {
     loggedIn();
     mockApi({

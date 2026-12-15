@@ -22,7 +22,6 @@ type Comprobante = {
   factura?: unknown;
   montototal?: unknown;
   cae?: unknown;
-  /** Listings without server-side deletion filtering can return soft-deleted rows. */
   eliminado?: unknown;
   clipro?: { cuit?: unknown; clipro?: unknown };
   /** cobro, pago and recibo listings name the counterparty here instead of clipro. */
@@ -146,8 +145,7 @@ export async function listado(opts: {
   // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
   const query = new URLSearchParams({ pagina: String((pagina - 1) * registros + 1), registros: String(registros) });
   // Only venta and compra GET listings support anuladas; the offset applies after filtering (#77).
-  const excludesDeleted = !filtered && (command === "ventas" || command === "compras");
-  if (excludesDeleted) query.set("anuladas", "1");
+  if (!filtered && (command === "ventas" || command === "compras")) query.set("anuladas", "1");
   if (range && !filtered) {
     query.set("fecha_desde", range.from);
     // The listing excludes fecha_hasta itself (the consulta includes it), so send the next day.
@@ -179,7 +177,7 @@ export async function listado(opts: {
     ...(body ? { method: "POST", body } : {}),
   });
   const items = Array.isArray(res?.items) ? res.items : [];
-  const rows = excludesDeleted ? items : items.filter((c) => c.eliminado !== true);
+  const rows = items.filter((c) => c.eliminado !== true);
   const more = items.length === registros ? { help: [`Run with \`--pagina ${pagina + 1}\` for more`] } : {};
   const when = from ? `${from} to ${to}` : periodo;
 
