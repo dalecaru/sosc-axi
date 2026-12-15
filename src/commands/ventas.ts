@@ -40,6 +40,7 @@ flags:
   --modo        facturas (default), borradores, notascredito
   --cae         listing: todas (default), concae, sincae; create: ask AFIP for the CAE
   --periodo     hoy, ayer, semana, mes (default), mes_anterior
+                semana and mes include future records, with no upper date limit
   --desde/--hasta AAAA-MM-DD date range, instead of --periodo
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
@@ -58,7 +59,10 @@ without --periodo, --modo or --cae.
 \`create\` issues a real fiscal document: try --dry-run first. Without --cae the venta is saved
 without a CAE; \`uniqueid\` (generated unless the JSON has one) keeps a retry from creating it twice.
 \`update\` replaces the venta with the whole JSON (\`view\` does not print it in this shape).
+The API clears uniqueid on update and will not modify a comprobante with a CAE or a remito linked to a venta with a CAE.
 \`delete\` removes the venta; SOS Contador decides whether one with a CAE can be deleted.
+The API refuses dates on or before fechacorte_gestion (see /cuit/parametros), or if the CUIT
+requires owner or EXTRAFULL access to delete and the user has neither.
 JSON: fecha, fechadesde/fechahasta (AAAA-MM-DD), idclipro or cuitclipro, idcuenta (main cuenta),
 idcentrocosto, idprovinciaiibb, fcncnd (F, C, D), letra (A, B, C, E, M, T, Z for tiques, O for otros),
 puntoventa, numero (0 = next number), numerohasta, moneda (ARS or USD), montotipocambio,

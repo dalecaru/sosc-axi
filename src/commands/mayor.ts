@@ -8,12 +8,13 @@ import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi mayor <cuenta> [--ejercicio <AAAA>] [--pagina <n>] [--registros <n>] [--usuario <email>]
 flags:
-  --ejercicio   fiscal year (default this year)
+  --ejercicio   year in which the fiscal period closes (default current year)
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
-Lists the libro mayor (general ledger) movements of one cuenta of the active CUIT (\`sosc-axi cuits use\` selects it)
-for the whole ejercicio; the API has no date range. <cuenta> is a code from \`sosc-axi cuentas\`, or a prefix
-like 01.01.01 for every cuenta under it. \`sosc-axi sumasysaldos\` totals each cuenta between dates.
+Lists the libro mayor (general ledger) movements of the active CUIT (\`sosc-axi cuits use\` selects it)
+for the whole fiscal period, using its actual start and end dates rather than the calendar year.
+<cuenta> is a code from \`sosc-axi cuentas\`, a prefix like 01.01.01, or 0 for all cuentas.
+\`sosc-axi sumasysaldos\` totals each cuenta between dates.
 examples:
   sosc-axi mayor 01.01.01.001.001
   sosc-axi mayor 01.01.01 --ejercicio 2025 --pagina 2
@@ -86,7 +87,7 @@ async function run(args: string[]) {
 
 export const mayor: Command = {
   name: "mayor",
-  summary: "Libro mayor (general ledger) of one cuenta of the active CUIT for an ejercicio",
+  summary: "Libro mayor (general ledger) of the active CUIT for an ejercicio",
   help,
   module: "Mayor",
   run,

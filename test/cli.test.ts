@@ -22,8 +22,8 @@ const server = Bun.serve({
       req.headers.get("authorization")?.startsWith("Bearer h.")
         ? Response.json({
             items: [
-              { idcuit: 11, cuit: "20-12345678-9", razonsocial: "Ana Perez" },
-              { idcuit: 22, cuit: "30-71234567-1", razonsocial: "Estudio SRL" },
+              { id: 11, cuit: "20-12345678-9", razonsocial: "Ana Perez" },
+              { id: 22, cuit: "30-71234567-1", razonsocial: "Estudio SRL" },
             ],
           })
         : new Response("unauthorized", { status: 401 }),

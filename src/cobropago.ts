@@ -39,6 +39,7 @@ export const writeHelp = (command: Kind) => {
        sosc-axi ${command} delete <id> --yes [--usuario <email>]
 flags:
   --periodo     hoy, ayer, semana, mes (default), mes_anterior
+                semana and mes include future records, with no upper date limit
   --desde/--hasta AAAA-MM-DD date range, instead of --periodo
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
@@ -51,6 +52,8 @@ flags:
 Both create and update require a non-empty imputaciones list. On update, send the full list: it replaces all previous rows.
 The raw API clears those rows if the list is omitted; the CLI rejects that request.
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
+The API refuses dates on or before fechacorte_gestion (see /cuit/parametros), or if the CUIT
+requires owner or EXTRAFULL access to delete and the user has neither.
 JSON fields:
   fecha (AAAA-MM-DD; defaults to today on create), numero (document number), memo, uniqueid (caller-supplied operation ID)
   idclipro (${party} id from \`sosc-axi clientes\`), idprovinciaiibb (\`sosc-axi provincias\`)
@@ -225,7 +228,6 @@ export function cobropago(command: Kind) {
   const subcommands = new Map(Object.entries({ view, create, update, delete: remove }));
   return (args: string[]) =>
     subcommands.get(args[0]!)?.(args.slice(1)) ??
-    // The spec lists only relative periods for cobro/pago, but entre_fechas works when both dates are sent
-    // (live-tested; without them the server crashes). Recibo really rejects it.
+    // entre_fechas requires both dates; live calls without them failed.
     listado({ command, party, args, cae: false, path: (periodo) => `${base}/${periodo}` });
 }

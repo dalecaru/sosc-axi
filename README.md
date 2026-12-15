@@ -173,7 +173,7 @@ sosc-axi puntosventa                              # number and name
 sosc-axi cuentas                                  # plan de cuentas: ids for asientos, codes for mayor, tipo
 sosc-axi cuentas banco                            # only cuentas whose code, name or rubro match
 sosc-axi centroscosto
-sosc-axi modificadores                            # grupos de modificadores with their modifier productos and prices
+sosc-axi modificadores                            # grupos de modificadores with their product IDs
 ```
 
 The API cannot distinguish cliente-only rows from dual-role rows. Both are labeled `cliente` and excluded by `clientes --tipo proveedor`. Use the unfiltered `clientes` listing to find a known dual-role proveedor's ID.
@@ -183,7 +183,7 @@ Without `--tipo`, `clientes` also scans the cliente list to label the requested 
 Reference tables, read-only (`provincias`, `actividades` and `tipos` work right after login, no CUIT needed):
 
 ```sh
-sosc-axi unidades                                 # AFIP units of measure
+sosc-axi unidades                                 # units of measure available to the active CUIT
 sosc-axi provincias                               # ids for idprovinciaiibb
 sosc-axi indices                                  # índices de ajuste por inflación per month, with axic/axii
 sosc-axi actividades panaderia                    # AFIP actividades by description: code and name

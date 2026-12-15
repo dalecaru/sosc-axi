@@ -184,7 +184,7 @@ test("view --body exports integer IDs that update sends unchanged", async () => 
     ],
   });
   await run(["update", "5", "--file", file(body)]);
-  expect(calls.at(-1)).toMatchObject({ method: "PUT", body: { ...body, idcomprobante: "5" } });
+  expect(calls.at(-1)?.body).toEqual(body);
 });
 
 describe("create", () => {
@@ -287,18 +287,18 @@ describe("create", () => {
 describe("update and delete", () => {
   const NOT_MANUAL = { cabecera: { ...DETALLE.cabecera, idtipo_operacion: 2 } };
 
-  test("update PUTs the whole asiento with its idcomprobante", async () => {
+  test("updates the asiento with the id only in the path", async () => {
     loggedIn();
     const calls = mockApi({ "GET /asiento/detalle/5": DETALLE, "PUT /asiento/5": { id: 5 } });
     expect((await run(["update", "5", "--file", file(ASIENTO)])).asiento).toBe("updated 5");
-    expect(calls[1]).toMatchObject({ method: "PUT", body: { ...ASIENTO, idcomprobante: "5" } });
+    expect(calls[1]?.body).toEqual(ASIENTO);
   });
 
   test("update validates, and --dry-run sends nothing", async () => {
     const calls = mockApi({});
     await expectAxiError(run(["update", "5", "--file", file({ ...ASIENTO, fecha: "" })]), "VALIDATION_ERROR", "fecha");
     const out = await run(["update", "5", "--file", file(ASIENTO), "--dry-run"]);
-    expect(out).toMatchObject({ request: "PUT /asiento/5 (dry run, nothing sent)", body: { idcomprobante: "5" } });
+    expect(out).toEqual({ request: "PUT /asiento/5 (dry run, nothing sent)", body: ASIENTO });
     expect(calls).toEqual([]);
   });
 

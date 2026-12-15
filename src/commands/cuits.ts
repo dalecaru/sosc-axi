@@ -6,7 +6,7 @@ import {
   allDisabledHint,
   cuitRows,
   fetchCuitToken,
-  findCuits,
+  listCuits,
   resolveAccount,
   saveDisabled,
 } from "../auth.ts";
@@ -17,8 +17,9 @@ import type { Command } from "./index.ts";
 const help = `usage: sosc-axi cuits [--usuario <email>] | sosc-axi cuits use <cuit> [--usuario <email>]
        sosc-axi cuits sct|ccma [--usuario <email>]
 Lists the CUITs linked to the account, including disabled CUITs. \`use\` selects
-an enabled CUIT and fetches its credentials. \`sct\` shows the AFIP Sistema de Cuentas Tributarias debt
-summary of the active CUIT, \`ccma\` its monotributo/autónomos cuenta corriente summary.
+an enabled CUIT and fetches its credentials. \`sct\` shows the last stored Sistema de Cuentas
+Tributarias debt; \`ccma\` shows monotributo/autónomos debit and credit balances and send settings
+when a calculation is available. Neither command requests a refresh from ARCA.
 examples:
   sosc-axi cuits
   sosc-axi cuits use 20123456789
@@ -28,7 +29,7 @@ examples:
 
 /** Replaces the cached CUITs with the API list in memory, keeping tokens; only disables are saved here. */
 async function refreshCuits(usuario: string, account: Account): Promise<Cuit[]> {
-  const listed = findCuits(await api("/cuit/listado", { token: account.jwt, usuario }));
+  const listed = await listCuits(account.jwt, usuario);
   saveDisabled(usuario, account, listed);
   for (const c of listed) c.jwtc = account.cuits.find((old) => old.id === c.id)?.jwtc;
   account.cuits = listed;
@@ -92,8 +93,7 @@ async function use(args: string[]) {
   };
 }
 
-// The spec calls these "parámetros para la APP móvil" but they return AFIP account summaries
-// as flat {sct_*} / {ccma_*} objects; fechadecalculo is null until SOS Contador calculates one.
+// SCT debt and CCMA balances and send settings use flat prefixed fields.
 async function summary(sub: "sct" | "ccma", args: string[]) {
   const { values } = parse(`cuits ${sub}`, args, { usuario: { type: "string" } });
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
@@ -108,7 +108,7 @@ async function summary(sub: "sct" | "ccma", args: string[]) {
 
 export const cuits: Command = {
   name: "cuits",
-  summary: "List CUITs of the account; `cuits use <cuit>` selects one, `cuits sct|ccma` shows its AFIP debt",
+  summary: "List and select CUITs; `sct` shows tax debt, `ccma` shows balances and send settings",
   help,
   module: "CUIT",
   run,

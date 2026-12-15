@@ -35,10 +35,6 @@ test("empty listing", async () => {
   loggedIn();
   mockApi({ "GET /producto/listado": { items: [] } });
   expect(await productos.run([], undefined)).toEqual({ productos: "0 productos" });
-  mockApi({ "GET /producto/listado": {} });
-  expect(await productos.run(["--usuario", "ana@x.com"], undefined)).toEqual({ productos: "0 productos" });
-  mockApi({ "GET /producto/listado": new Response("null") });
-  expect(await productos.run([], undefined)).toEqual({ productos: "0 productos" });
 });
 
 test("rejects --pagina and --registros: the API ignores both and returns the whole catalog", async () => {

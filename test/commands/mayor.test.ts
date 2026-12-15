@@ -22,6 +22,18 @@ const ROW = {
   montosaldo: 1400000,
 };
 
+test("lists movements from different cuentas when the code is 0", async () => {
+  loggedIn();
+  mockApi({
+    "GET /mayor/listado/2025?arbol=0&pagina=1&registros=50": {
+      items: [ROW, { ...ROW, cuenta: "01.01.02 BANCO" }],
+    },
+  });
+  expect(await mayor.run(["0", "--ejercicio", "2025"], undefined)).toMatchObject({
+    movimientos: [{ cuenta: ROW.cuenta }, { cuenta: "01.01.02 BANCO" }],
+  });
+});
+
 test("lists the movements of one cuenta for the ejercicio", async () => {
   loggedIn();
   const calls = mockApi({

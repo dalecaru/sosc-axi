@@ -29,6 +29,7 @@ const help = `usage: sosc-axi movimientos [--periodo <periodo>] [--pagina <n>] [
        sosc-axi movimientos archive <id> [--usuario <email>]
 flags:
   --periodo     hoy, ayer, semana, mes (default), mes_anterior, anio (this calendar year)
+                semana and mes include future records, with no upper date limit
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
   --body        print the movimiento as JSON, the shape create and update take
@@ -42,6 +43,8 @@ in \`sosc-axi asientos\`, which that screen does not show.
 \`view <id>\` shows one movimiento with its imputaciones; \`view <id> --body > m.json\` gives a JSON to edit
 and pass to \`update\` (replaces the whole movimiento) or \`create\` (a copy).
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still answers. \`archive\` hides it in the web app.
+The API refuses dates on or before fechacorte_gestion (see /cuit/parametros), or if the CUIT
+requires owner or EXTRAFULL access to delete and the user has neither.
 JSON: fecha (AAAA-MM-DD), memo, idcentrocosto (\`sosc-axi centroscosto\`), idprovinciaiibb (\`sosc-axi provincias\`),
 imputaciones[] (cuid: cuenta id from \`sosc-axi cuentas\`, fd debe, fh haber, memo). Each imputacion has
 either fd or fh, and the debe and haber totals must match. fecha must be after the CUIT's fechacorte_gestion.

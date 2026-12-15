@@ -35,6 +35,7 @@ const help = `usage: sosc-axi compras [--periodo <periodo> | --desde <fecha> --h
        sosc-axi compras delete <id> --yes [--usuario <email>]
 flags:
   --periodo     hoy, ayer, semana, mes (default), mes_anterior
+                semana and mes include future records, with no upper date limit
   --desde/--hasta AAAA-MM-DD date range, instead of --periodo
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
@@ -53,6 +54,8 @@ without --periodo.
 or \`create\` (a copy; \`uniqueid\`, generated unless the JSON has one, keeps a retry from creating it twice).
 The API does not return fechaiva, so --body sets it to fecha: fix it if the compra goes to another IVA period.
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
+The API refuses dates on or before fechacorte_gestion (see /cuit/parametros), or if the CUIT
+requires owner or EXTRAFULL access to delete and the user has neither.
 JSON: fecha and fechaiva (AAAA-MM-DD), idclipro (\`sosc-axi clientes\`) or cuitclipro,
 fcncnd (F, C, D, R), letra (A, B, C, E, M, O), puntoventa, numero, idcuenta (main cuenta), idcentrocosto,
 idprovinciaiibb, memo, referencia, descuento, uniqueid, controlainconsistencia,
