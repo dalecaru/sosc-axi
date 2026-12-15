@@ -3,6 +3,15 @@ import { loginHint } from "./auth.ts";
 
 const BASE = "https://api.sos-contador.com/api-comunidad";
 
+// Exact HTTP 200 errors observed on /cuit/listado (jwt) and /producto/listado (jwtc).
+// Generic JSON parse errors can also come from request bodies, so do not match them.
+const TOKEN_ERRORS: Record<string, true> = {
+  "Error: No token supplied": true,
+  "Error: Not enough or too many segments": true,
+  "Error: Algorithm not supported": true,
+  "Error: Signature verification failed": true,
+};
+
 export type RequestOptions = {
   method?: string;
   token?: string;
@@ -51,14 +60,19 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}):
     process.stderr.write(`[sosc-axi] ${method} ${path} -> ${res.status}\n${shown}\n`);
   }
 
-  if (res.status === 401 || res.status === 403) {
+  const bodyError = (data as { error?: unknown } | null)?.error;
+  const authBody =
+    res.status === 200 &&
+    typeof bodyError === "string" &&
+    (Object.hasOwn(TOKEN_ERRORS, bodyError) ||
+      (method === "POST" && path === "/login" && bodyError === "Error: Usuario o clave no válidos"));
+  if (res.status === 401 || res.status === 403 || authBody) {
     throw new AxiError(`Not authorized: ${apiMessage(data) ?? `HTTP ${res.status}`}`, "AUTH_REQUIRED", [
       loginHint(opts.usuario),
     ]);
   }
   // The API reports most failures as HTTP 200 with {"error": "Error: ..."}.
-  const bodyError = typeof (data as { error?: unknown } | null)?.error === "string";
-  if (!res.ok || (bodyError && !(res.status === 200 && opts.accept?.(data)))) {
+  if (!res.ok || (typeof bodyError === "string" && !(res.status === 200 && opts.accept?.(data)))) {
     const message = apiMessage(data) ?? `HTTP ${res.status}`;
     // The server times out its own requests (30 s) yet often finishes them: live DELETEs went through.
     const timeout = /timeout/i.test(message) && method !== "GET";

@@ -41,6 +41,8 @@ sosc-axi logout [--usuario <email>]
 
 Sessions live in `~/.config/sosc-axi/accounts.json` (mode 0600). Override with `SOSC_AXI_HOME` or `XDG_CONFIG_HOME`.
 
+If a command reports `AUTH_REQUIRED`, follow its hint to log in again for that account.
+
 | Env | Purpose |
 | --- | --- |
 | `SOSC_API_URL` | API base URL (default `https://api.sos-contador.com/api-comunidad`) |

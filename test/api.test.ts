@@ -90,9 +90,36 @@ describe("errors", () => {
     await expectAxiError(api("/txt"), "API_ERROR", /^SOS Contador: boom$/);
   });
 
-  test("HTTP 200 with an error field is API_ERROR without the 'Error:' prefix", async () => {
-    mockApi({ "GET /x": { error: "Error: CUIT inexistente" } });
-    await expectAxiError(api("/x"), "API_ERROR", /^SOS Contador: CUIT inexistente$/);
+  test.each([
+    "No token supplied",
+    "Not enough or too many segments",
+    "Algorithm not supported",
+    "Signature verification failed",
+  ])("HTTP 200 token rejection %p is AUTH_REQUIRED", async (message) => {
+    mockApi({ "GET /cuit/listado": { error: `Error: ${message}` } });
+    const e = await expectAxiError(
+      api("/cuit/listado", { usuario: "ana@x.com" }),
+      "AUTH_REQUIRED",
+      `Not authorized: ${message}`,
+    );
+    expect(e.suggestions).toEqual([
+      "Ask the user to run `sosc-axi login --usuario ana@x.com` in their own terminal (it prompts for the password)",
+    ]);
+  });
+
+  test.each([
+    ["Error: CUIT inexistente", "CUIT inexistente"],
+    ["Error: Signature verification failed for this comprobante", "Signature verification failed for this comprobante"],
+    ["Error: Usuario o clave no válidos", "Usuario o clave no válidos"],
+    [
+      `SyntaxError: Unexpected token 'x', "x" is not valid JSON`,
+      `SyntaxError: Unexpected token 'x', "x" is not valid JSON`,
+    ],
+  ])("HTTP 200 non-auth error %p stays API_ERROR", async (error, message) => {
+    mockApi({ "POST /x": { error } });
+    const e = await expectAxiError(api("/x", { method: "POST" }), "API_ERROR");
+    expect(e.message).toBe(`SOS Contador: ${message}`);
+    expect(e.suggestions).toEqual([]);
   });
 
   test("a server timeout on a write says it may have gone through; on a read it does not", async () => {

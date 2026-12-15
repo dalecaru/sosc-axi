@@ -262,7 +262,7 @@ describe("create", () => {
 
   test("a refused CUIT token keeps the login hint: nothing was created", async () => {
     loggedIn();
-    mockApi({ "PUT /movimiento": new Response(JSON.stringify({ error: "Error: token invalido" }), { status: 401 }) });
+    mockApi({ "PUT /movimiento": { error: "Error: Signature verification failed" } });
     const e = await expectAxiError(run(["create", "--file", file(BODY)]), "AUTH_REQUIRED");
     expect(e.suggestions).toHaveLength(1);
     expect(e.suggestions[0]).toContain("sosc-axi login");
