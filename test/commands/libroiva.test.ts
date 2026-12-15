@@ -76,6 +76,55 @@ test("ventas names the cliente and folds exento into no_gravado; defaults to the
   expect(out.totales).toBeUndefined();
 });
 
+const DELETED = { ...ROW, numero: 900, fechabaja: "2026-09-02T03:00:00.000Z" };
+
+test.each([
+  ["ventas", "libroivaventa"],
+  ["compras", "libroivacompra"],
+] as const)("%s excludes deleted comprobantes from the rows and totals", async (libro, endpoint) => {
+  loggedIn();
+  mockApi({
+    [`GET /${endpoint}/listado/2026?anio=2026&mes=09`]: {
+      libro: [
+        { ...ROW, fechabaja: null },
+        DELETED,
+        {
+          ...ROW,
+          fcncnd: "C",
+          numero: 901,
+          gravado_total: -10.006,
+          no_gravado: -1,
+          exento: -2,
+          iva_total: -2.1,
+          percepciones_total: -0.01,
+          montototal: -12.114,
+        },
+      ],
+      total: [
+        {
+          gravado: 12149.874,
+          no_gravado: -1,
+          exento: -2,
+          iva_total: 2551.48,
+          percepciones: 1215.99,
+          total: 15917.3408,
+        },
+      ],
+    },
+  });
+  expect(await libroiva.run([libro, "--ejercicio", "2026", "--mes", "09"], undefined)).toMatchObject({
+    libroiva: `2 ${libro} in 2026-09`,
+    [libro]: [{ comprobante: "FA-0840-00633546" }, { comprobante: "CA-0840-00000901" }],
+    totales: { gravado: 6069.93, no_gravado: -3, iva: 1274.69, percepciones: 607.99, total: 7952.61 },
+  });
+});
+
+test("a libro with only deleted comprobantes is empty", async () => {
+  loggedIn();
+  mockApi({ "GET /libroivaventa/listado/2026?anio=2026&mes=00": { libro: [DELETED], total: [TOTAL] } });
+  expect(await libroiva.run(["ventas", "--ejercicio", "2026"], undefined)).toEqual({ libroiva: "0 ventas in 2026" });
+});
+
 test("empty libro", async () => {
   loggedIn();
   mockApi({ "GET /libroivaventa/listado/2025?anio=2025&mes=00": { libro: [], total: [{}] } });
