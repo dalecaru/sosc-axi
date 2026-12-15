@@ -42,12 +42,15 @@ test("accepts every --modo and --cae", async () => {
   const calls = mockApi({
     "GET /venta/listado/borradores/mes/concae?pagina=1&registros=50": { items: [] },
     "GET /venta/listado/facturas/mes/todas?pagina=1&registros=50": { items: [] },
+    "GET /venta/listado/todas/mes/todas?pagina=1&registros=50": { items: [] },
   });
   await ventas.run(["--modo", "borradores", "--cae", "concae"], undefined);
   await ventas.run(["--modo", "facturas", "--cae", "todas"], undefined);
+  await ventas.run(["--modo", "todas"], undefined);
   expect(calls.map((c) => c.path)).toEqual([
     "/venta/listado/borradores/mes/concae?pagina=1&registros=50",
     "/venta/listado/facturas/mes/todas?pagina=1&registros=50",
+    "/venta/listado/todas/mes/todas?pagina=1&registros=50",
   ]);
 });
 

@@ -21,7 +21,7 @@ import {
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
-const MODOS = ["facturas", "borradores", "notascredito"];
+const MODOS = ["facturas", "borradores", "notascredito", "todas"];
 const CAES = ["todas", "concae", "sincae"];
 
 const help = `usage: sosc-axi ventas [--modo <modo>] [--cae <filtro>] [--periodo <periodo> | --desde <fecha> --hasta <fecha>]
@@ -37,7 +37,7 @@ const help = `usage: sosc-axi ventas [--modo <modo>] [--cae <filtro>] [--periodo
        sosc-axi ventas pdf <id> [--output <file | ->] [--usuario <email>]
        sosc-axi ventas email <id>... [--email <address>] [--cliente <idcliente>] [--usuario <email>]
 flags:
-  --modo        facturas (default), borradores, notascredito
+  --modo        facturas (default), borradores, notascredito, todas
   --cae         listing: todas (default), concae, sincae; create: ask AFIP for the CAE
   --periodo     hoy, ayer, semana, mes (default), mes_anterior
                 semana and mes include future records, with no upper date limit

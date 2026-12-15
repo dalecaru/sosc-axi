@@ -24,6 +24,38 @@ test("lists purchases of the month, naming the proveedor", async () => {
   expect(out.compras[0]!.proveedor).toBe("TELECOM");
 });
 
+test.each([
+  [["--periodo", "mes"], "/compra/listado/mes?pagina=1&registros=50&idclipro=82"],
+  [
+    ["--desde", "2026-01-01", "--hasta", "2026-01-31", "--pagina", "2"],
+    "/compra/listado/entre_fechas?pagina=51&registros=50&fecha_desde=2026-01-01&fecha_hasta=2026-02-01&idclipro=82",
+  ],
+])("lists purchases for one proveedor with %j", async (args, path) => {
+  loggedIn();
+  mockApi({ [`GET ${path}`]: { items: [{ id: 82 }] } });
+  expect(await compras.run(["--proveedor", "82", ...args], undefined)).toMatchObject({ compras: [{ id: "82" }] });
+});
+
+test("searches multiple proveedores through consulta", async () => {
+  loggedIn();
+  const calls = mockApi({ "POST /compra/consulta?pagina=1&registros=50": { items: [] } });
+  await compras.run(["--proveedor", "82,83"], undefined);
+  expect(calls[0]!.body).toMatchObject({ idclipro: [82, 83] });
+  await expectAxiError(
+    compras.run(["--periodo", "mes", "--proveedor", "82,83"], undefined),
+    "VALIDATION_ERROR",
+    "--periodo can't be combined",
+  );
+});
+
+test("rejects a nonnumeric proveedor on the listing", async () => {
+  await expectAxiError(
+    compras.run(["--periodo", "mes", "--proveedor", "x"], undefined),
+    "VALIDATION_ERROR",
+    "--proveedor must be a positive integer",
+  );
+});
+
 test("filters search /compra/consulta by proveedor and tipo R or C", async () => {
   loggedIn();
   const calls = mockApi({ "POST /compra/consulta?pagina=1&registros=50": { items: [{ id: 1 }] } });

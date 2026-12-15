@@ -76,6 +76,28 @@ test("lists the balance per cliente, sending the filters as the query", async ()
   });
 });
 
+test("--centrocosto filters balances and is preserved when viewing movements", async () => {
+  loggedIn();
+  const calls = mockApi({ "GET /cuentacorriente/listado": { items: [FACTURA] } });
+  const filter = ["--centrocosto", "51106"];
+  expect(await cuentacorriente.run([...filter, ...range], undefined)).toMatchObject({
+    help: [
+      "Run `sosc-axi cuentacorriente --centrocosto 51106 --clipro <clipro> --desde 2026-01-01 --hasta 2026-10-22` for its movements",
+    ],
+  });
+  expect(query(calls[0]!)).toMatchObject({ idcentrocosto: "51106" });
+  await cuentacorriente.run([...filter, "--clipro", "25101884", ...range], undefined);
+  expect(query(calls[1]!)).toMatchObject({ idcentrocosto: "51106", idclipro: "25101884" });
+});
+
+test("rejects a nonnumeric centrocosto", async () => {
+  await expectAxiError(
+    cuentacorriente.run(["--centrocosto", "x"], undefined),
+    "VALIDATION_ERROR",
+    "--centrocosto must be a numeric id",
+  );
+});
+
 test("--proveedores and --pendientes pick the side and only unmatched movements", async () => {
   loggedIn();
   const calls = mockApi({ "GET /cuentacorriente/listado": { items: [] } });

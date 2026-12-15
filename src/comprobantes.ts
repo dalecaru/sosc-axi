@@ -82,7 +82,7 @@ export async function listado(opts: {
   flags?: Record<string, { type: "string" }>;
   path: (periodo: string, values: Record<string, string | undefined>) => string;
   /** POST search behind --numero, --puntoventa, --tipo and --cliente/--proveedor; same rows as the listing. */
-  consulta?: { path: string; tipos: string[] };
+  consulta?: { path: string; tipos: string[]; singlePartyInListing?: true };
 }) {
   const { command, party } = opts;
   const { desde, hasta, ...noRange } = LISTADO_FLAGS;
@@ -95,11 +95,19 @@ export async function listado(opts: {
     ...filters,
   });
   const v = values as Record<string, string | undefined>;
-  const filtered = Object.keys(filters).some((k) => v[k] !== undefined);
+  const partyIds = v[party];
+  // Only the compras GET listing accepts idclipro, and only for a single proveedor.
+  const listingParty = opts.consulta?.singlePartyInListing && !partyIds?.includes(",") ? partyIds : undefined;
+  const filtered =
+    opts.consulta !== undefined &&
+    (v.numero !== undefined ||
+      v.puntoventa !== undefined ||
+      v.tipo !== undefined ||
+      (partyIds !== undefined && listingParty === undefined));
   const clash = filtered && ["periodo", ...Object.keys(opts.flags ?? {})].find((k) => v[k] !== undefined);
   if (clash) {
     throw new AxiError(
-      `--${clash} can't be combined with --numero, --puntoventa, --tipo or --${party}`,
+      `--${clash} can't be combined with --numero, --puntoventa, --tipo or ${opts.consulta?.singlePartyInListing ? "multiple " : ""}--${party}`,
       "VALIDATION_ERROR",
       ["Use --desde/--hasta for the dates"],
     );
@@ -130,6 +138,10 @@ export async function listado(opts: {
     // The listing excludes fecha_hasta itself (the consulta includes it), so send the next day.
     query.set("fecha_hasta", nextDay(to!));
   }
+  if (!filtered && listingParty !== undefined) {
+    positive(party, listingParty, 0);
+    query.set("idclipro", listingParty);
+  }
   const body = filtered
     ? {
         fecha_desde: from,
@@ -139,7 +151,7 @@ export async function listado(opts: {
         ...(v.tipo !== undefined
           ? { tipo_factura: v.tipo.split(",").map((t) => oneOf("tipo", t, opts.consulta!.tipos)) }
           : {}),
-        ...(v[party] !== undefined ? { idclipro: ids(party, v[party]) } : {}),
+        ...(partyIds !== undefined ? { idclipro: ids(party, partyIds) } : {}),
       }
     : undefined;
 

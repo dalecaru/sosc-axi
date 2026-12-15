@@ -29,12 +29,14 @@ const server = Bun.serve({
         : new Response("unauthorized", { status: 401 }),
     "/cuit/credentials/:id": (req) => Response.json({ jwt: jwt(`cuit-${req.params.id}`) }),
     "/cuit/parametros": () => Response.json({}),
-    "/cuentacorriente/listado": (req) =>
-      Response.json(
-        new URL(req.url).searchParams.get("CP") === "C"
+    "/cuentacorriente/listado": (req) => {
+      const filters = new URL(req.url).searchParams;
+      return Response.json(
+        filters.get("CP") === "C" && filters.get("idcentrocosto") === "51106"
           ? { items: [{ idclipro: "7", clipro: "30712345671 Estudio SRL", montodebe: 10, montohaber: 4 }] }
           : { error: "Error: no filters" },
-      ),
+      );
+    },
     "/venta/pdf/:id": () => new Response(PDF),
   },
 });
@@ -155,7 +157,15 @@ test("multiple accounts, switching default, selecting CUITs, logout", async () =
 test("cuentacorriente sends its filters in the query on Node", async () => {
   await login("ana@x.com");
   await run(["cuits", "use", "30712345671"]);
-  const { out, code } = await run(["cuentacorriente", "--desde", "2026-01-01", "--hasta", "2026-01-31"]);
+  const { out, code } = await run([
+    "cuentacorriente",
+    "--desde",
+    "2026-01-01",
+    "--hasta",
+    "2026-01-31",
+    "--centrocosto",
+    "51106",
+  ]);
   expect(code).toBe(0);
   expect(out).toContain("1 clientes in 2026-01-01 to 2026-01-31");
   expect(out).toContain("Estudio SRL");

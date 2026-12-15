@@ -7,13 +7,14 @@ import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi cuentacorriente [--proveedores] [--pendientes] [--desde <fecha>] [--hasta <fecha>]
-                             [--clipro <id>] [--usuario <email>]
+                             [--clipro <id>] [--centrocosto <id>] [--usuario <email>]
 flags:
   --proveedores supplier accounts instead of customer accounts
   --pendientes  only movements not yet matched (unpaid invoices, unapplied payments)
   --desde       AAAA-MM-DD (default January 1 of this year); earlier movements fold into "Saldo anterior"
   --hasta       AAAA-MM-DD (default today)
   --clipro      one cliente/proveedor id: its movements with a running saldo
+  --centrocosto only movements for this cost center id
 Lists the balance per cliente (or proveedor) of the active CUIT (\`sosc-axi cuits use\` selects it).
 examples:
   sosc-axi cuentacorriente
@@ -52,6 +53,7 @@ async function run(args: string[]) {
     desde: { type: "string" },
     hasta: { type: "string" },
     clipro: { type: "string" },
+    centrocosto: { type: "string" },
     usuario: { type: "string" },
   });
   const today = new Date().toLocaleDateString("sv-SE");
@@ -62,6 +64,10 @@ async function run(args: string[]) {
     throw new AxiError("--clipro must be a numeric id", "VALIDATION_ERROR", [
       "Run `sosc-axi cuentacorriente` to list clipro ids",
     ]);
+  }
+  const centrocosto = values.centrocosto;
+  if (centrocosto !== undefined && !/^\d+$/.test(centrocosto)) {
+    throw new AxiError("--centrocosto must be a numeric id", "VALIDATION_ERROR");
   }
   const [side, one] = values.proveedores ? ["proveedores", "proveedor"] : ["clientes", "cliente"];
   const when = `${desde} to ${hasta}`;
@@ -78,6 +84,7 @@ async function run(args: string[]) {
       // The API excludes fechahasta itself, so send the next day.
       fechahasta: nextDay(hasta),
       ...(clipro ? { idclipro: clipro } : {}),
+      ...(centrocosto !== undefined ? { idcentrocosto: centrocosto } : {}),
     });
     res = await api(`/cuentacorriente/listado?${query}`, { token: jwtc, usuario });
   } catch (error) {
@@ -124,7 +131,7 @@ async function run(args: string[]) {
     const p = party(m);
     return { clipro: str(m.idclipro), cuit: p.cuit, [one]: p.nombre, debe, haber, saldo: cents(debe - haber) };
   });
-  const flags = `${values.proveedores ? " --proveedores" : ""}${values.pendientes ? " --pendientes" : ""}`;
+  const flags = `${values.proveedores ? " --proveedores" : ""}${values.pendientes ? " --pendientes" : ""}${centrocosto !== undefined ? ` --centrocosto ${centrocosto}` : ""}`;
   return {
     cuit: cuit.cuit,
     cuentacorriente: `${rows.length} ${side}${pending} in ${when}`,
