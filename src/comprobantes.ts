@@ -22,6 +22,7 @@ type Comprobante = {
   factura?: unknown;
   montototal?: unknown;
   cae?: unknown;
+  /** DELETE is soft: deleted rows stay in the listing with eliminado true. */
   eliminado?: unknown;
   clipro?: { cuit?: unknown; clipro?: unknown };
   /** cobro, pago and recibo listings name the counterparty here instead of clipro. */
