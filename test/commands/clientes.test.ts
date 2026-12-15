@@ -86,7 +86,8 @@ test("the default listing gives up after 50 cliente pages instead of mislabeling
     ...endless,
   });
   const error = await expectAxiError(clientes.run([], undefined), "API_ERROR", "more than 50 pages (2,500 rows)");
-  expect(error.suggestions.join()).toContain("--tipo");
+  expect(error.suggestions.join()).toContain("--tipo cliente");
+  expect(error.suggestions.join()).toContain("--tipo proveedor");
   expect(calls.filter((c) => c.path.endsWith("registros=50&cliente=true"))).toHaveLength(50);
 });
 
@@ -308,4 +309,41 @@ test.each(["default", "proveedor"])("%s listing rejects malformed cliente member
     "GET /cliente/listado?pagina=2&registros=50&cliente=true": { paginas: 2, items: { id: 2 } },
   });
   await expectAxiError(clientes.run(args, undefined), "API_ERROR", "Invalid cliente list on page 2");
+
+  for (const paginas of [undefined, null, "unknown", true, 1.5]) {
+    mockApi({
+      ...combined,
+      "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas, items: [{ id: 1 }] },
+    });
+    await expectAxiError(clientes.run(args, undefined), "API_ERROR", /Invalid cliente list on page 1: expected paginas/);
+  }
+});
+
+test("--tipo proveedor rejects malformed combined pages instead of returning a partial count", async () => {
+  loggedIn();
+  const args = ["--tipo", "proveedor"];
+  const firstPage = "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true";
+  const secondPage = "GET /cliente/listado?pagina=2&registros=50&cliente=true&proveedor=true";
+  const firstRows = [{ id: 1 }, { id: 2 }];
+  mockApi({ [firstPage]: { items: firstRows } });
+  await expectAxiError(clientes.run(args, undefined), "API_ERROR", /Invalid combined list on page 1: expected paginas/);
+
+  const first = {
+    [firstPage]: { paginas: "2", items: firstRows },
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true": { paginas: 1, items: [{ id: 1 }] },
+  };
+  mockApi({ ...first, [secondPage]: new Response("") });
+  await expectAxiError(
+    clientes.run(args, undefined),
+    "API_ERROR",
+    /Invalid combined list on page 2: expected an items array/,
+  );
+
+  mockApi({ ...first, [secondPage]: { paginas: 1, items: [{ id: 3 }] } });
+  await expectAxiError(clientes.run(args, undefined), "API_ERROR", /Invalid combined list on page 2: expected paginas/);
+
+  mockApi({ ...first, [secondPage]: { items: [] } });
+  const out = (await clientes.run(args, undefined)) as Record<string, unknown>;
+  expect(idsOf(out)).toEqual([2]);
+  expect(out.count).toBe("1 proveedores, page 1 of 1");
 });

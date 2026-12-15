@@ -33,15 +33,22 @@ async function run(args: string[]) {
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const listado = async (p: number, size: number, membership = false) => {
     const sides = membership || tipo === "cliente" ? "cliente=true" : "cliente=true&proveedor=true";
-    const res = await api<{ paginas?: number; items?: Clipro[] }>(
+    const res = await api<{ paginas?: unknown; items?: Clipro[] }>(
       `/cliente/listado?pagina=${p}&registros=${size}&${sides}`,
       { token: jwtc, usuario },
     );
     const rows = Array.isArray(res?.items) ? res.items : undefined;
-    if (membership && !rows) {
-      throw new AxiError(`Invalid cliente list on page ${p}: expected an items array`, "API_ERROR");
+    if (!membership && tipo !== "proveedor") return { rows: rows ?? [], paginas: num(res?.paginas) };
+
+    const error = `Invalid ${membership ? "cliente" : "combined"} list on page ${p}`;
+    if (!rows) throw new AxiError(`${error}: expected an items array`, "API_ERROR");
+    if (!rows.length) return { rows, paginas: 0 };
+    const count = res.paginas;
+    const paginas = typeof count === "number" || typeof count === "string" ? Number(count) : NaN;
+    if (!Number.isSafeInteger(paginas) || paginas < p) {
+      throw new AxiError(`${error}: expected paginas to be an integer of at least ${p}`, "API_ERROR");
     }
-    return { rows: rows ?? [], paginas: num(res?.paginas) };
+    return { rows, paginas };
   };
 
   // proveedor=true includes clientes even with cliente=false. Rows carry no role flags,
@@ -53,7 +60,10 @@ async function run(args: string[]) {
         throw new AxiError(
           "The cliente list has more than 50 pages (2,500 rows); cannot distinguish proveedores",
           "API_ERROR",
-          ["Run with `--tipo cliente` to list clientes without classifying roles"],
+          [
+            "Run with `--tipo cliente` to list clientes without classifying roles",
+            "Run with `--tipo proveedor` to list proveedor-only rows",
+          ],
         );
       const { rows, paginas } = await listado(p, 50, true);
       if (!rows.length) break;
