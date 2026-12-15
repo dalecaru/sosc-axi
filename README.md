@@ -55,6 +55,8 @@ Listings and detail for the active CUIT, 50 rows per page:
 ```sh
 sosc-axi ventas                                   # facturas of this month
 sosc-axi ventas --modo notascredito --cae sincae --periodo mes_anterior
+sosc-axi ventas --modo todas
+sosc-axi compras --periodo mes --proveedor 82
 sosc-axi compras --desde 2026-01-01 --hasta 2026-03-31 --pagina 2
 sosc-axi pagos --desde 2026-09-01 --hasta 2026-09-30
 sosc-axi ventas --cliente 25101884 --desde 2026-01-01 --hasta 2026-06-30
@@ -66,7 +68,7 @@ sosc-axi pagos view 930159905                     # one payment with imputacione
 sosc-axi recibos                                  # receipts, list only
 ```
 
-`--periodo` is `hoy`, `ayer`, `semana`, `mes` (default) or `mes_anterior`; for ventas, compras, cobros and pagos `--desde/--hasta` (AAAA-MM-DD) selects a range instead (the API has no range for recibos). Ventas and compras also filter by `--numero`, `--puntoventa`, `--tipo` and `--cliente`/`--proveedor` (ids from `sosc-axi clientes`), within `--desde/--hasta` or this month.
+`--periodo` is `hoy`, `ayer`, `semana`, `mes` (default) or `mes_anterior`; for ventas, compras, cobros and pagos `--desde/--hasta` (AAAA-MM-DD) selects a range instead (the API has no range for recibos). Ventas and compras also filter by `--numero`, `--puntoventa`, `--tipo` and `--cliente`/`--proveedor` (ids from `sosc-axi clientes`), within `--desde/--hasta` or this month. A single `--proveedor` without `--numero`, `--puntoventa` or `--tipo` also works with `--periodo`.
 
 ## Issuing ventas
 
@@ -124,6 +126,7 @@ Balances per cliente or proveedor for the active CUIT, and the movements of one:
 ```sh
 sosc-axi cuentacorriente                               # balance per cliente, this year
 sosc-axi cuentacorriente --proveedores --pendientes    # unmatched supplier movements
+sosc-axi cuentacorriente --centrocosto 51106           # balance per cliente in one cost center
 sosc-axi cuentacorriente --clipro 25101884 --desde 2025-01-01   # movements with a running saldo
 ```
 

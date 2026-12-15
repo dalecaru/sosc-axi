@@ -25,7 +25,7 @@ import {
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
-const help = `usage: sosc-axi compras [--periodo <periodo> | --desde <fecha> --hasta <fecha>]
+const help = `usage: sosc-axi compras [--periodo <periodo> | --desde <fecha> --hasta <fecha>] [--proveedor <id>]
                       [--pagina <n>] [--registros <n>] [--usuario <email>]
        sosc-axi compras [--numero <n>[-<n>]] [--puntoventa <n>,...] [--tipo <tipo>,...] [--proveedor <id>,...]
                       [--desde <fecha> --hasta <fecha>] [--pagina <n>] [--registros <n>] [--usuario <email>]
@@ -48,7 +48,8 @@ flags:
   --yes         confirm the delete
   --dry-run     validate and print the request without sending it
 Lists the purchases of the active CUIT (\`sosc-axi cuits use\` selects it).
---numero, --puntoventa, --tipo and --proveedor search the dates of --desde/--hasta (default this month),
+A single --proveedor can filter the listing by --periodo or --desde/--hasta.
+--numero, --puntoventa, --tipo or multiple proveedores search --desde/--hasta (default this month),
 without --periodo.
 \`view <id> --body > compra.json\` gives a JSON to edit and pass to \`update\` (replaces the whole compra)
 or \`create\` (a copy; \`uniqueid\`, generated unless the JSON has one, keeps a retry from creating it twice).
@@ -67,6 +68,7 @@ productos[] (id, u unit, fc quantity, fu unit price, fa IVA rate, optional cuid 
 examples:
   sosc-axi compras
   sosc-axi compras --periodo mes_anterior
+  sosc-axi compras --periodo mes --proveedor 82
   sosc-axi compras --desde 2026-01-01 --hasta 2026-03-31 --pagina 2
   sosc-axi compras --proveedor 8769368 --desde 2026-01-01 --hasta 2026-06-30
   sosc-axi compras view 931760031
@@ -293,6 +295,6 @@ export const compras: Command = {
       party: "proveedor",
       args,
       path: (periodo) => `/compra/listado/${periodo}`,
-      consulta: { path: "/compra/consulta", tipos: FACTURA.compra.fcncnd },
+      consulta: { path: "/compra/consulta", tipos: FACTURA.compra.fcncnd, singlePartyInListing: true },
     }),
 };
