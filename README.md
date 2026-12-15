@@ -176,6 +176,8 @@ sosc-axi modificadores                            # grupos de modificadores with
 
 The API cannot distinguish cliente-only rows from dual-role rows. Both are labeled `cliente` and excluded by `clientes --tipo proveedor`. Use the unfiltered `clientes` listing to find a known dual-role proveedor's ID.
 
+Without `--tipo`, `clientes` also scans the cliente list to label the requested rows. If that scan needs more than 50 API pages (2,500 rows), it fails with `API_ERROR`. Use `--tipo cliente` to list clientes without classifying roles, or `--tipo proveedor` to list proveedor-only rows. `--tipo proveedor` scans both the combined and cliente lists on each request to paginate the filtered results, without the 50-page cap.
+
 Reference tables, read-only (`provincias`, `actividades` and `tipos` work right after login, no CUIT needed):
 
 ```sh
@@ -188,8 +190,6 @@ sosc-axi tipos creditofiscal bienes
 ```
 
 Searches drop accents: the API finds nothing when the text has them. Without the search text, both list everything.
-
-Without `--tipo`, `clientes` also reads both side lists in full to label rows, so it makes extra API calls. Above 2,500 rows per side it fails with `API_ERROR`; pass `--tipo` then.
 
 ## API spec
 
