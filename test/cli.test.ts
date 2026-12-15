@@ -95,10 +95,12 @@ test("login without a terminal asks for the user to log in instead of prompting"
   expect(out).toContain("Ask the user to run `sosc-axi login --usuario ana@x.com` in their own terminal");
 });
 
-test("bad credentials surface the API message", async () => {
+test("bad credentials surface the API message and a re-login hint", async () => {
   const { out, code } = await run(["login", "--usuario", "ana@x.com", "--password-stdin"], "nope");
   expect(code).toBe(1);
+  expect(out).toContain("code: AUTH_REQUIRED");
   expect(out).toContain("Usuario o clave no válidos");
+  expect(out).toContain("sosc-axi login --usuario ana@x.com");
 });
 
 test("login stores tokens privately and lists CUITs", async () => {

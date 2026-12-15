@@ -226,14 +226,17 @@ describe("login", () => {
     expect(out.help[0]).toContain("no CUITs yet");
   });
 
-  test("surfaces the API error for bad credentials", async () => {
+  test("bad credentials show the API message and a re-login hint without storing a session", async () => {
     terminal("nope");
     mockApi({ "POST /login": { error: "Error: Usuario o clave no válidos" } });
-    await expectAxiError(
+    const e = await expectAxiError(
       login.run(["--usuario", "ana@x.com"], undefined),
-      "API_ERROR",
-      "SOS Contador: Usuario o clave no válidos",
+      "AUTH_REQUIRED",
+      "Not authorized: Usuario o clave no válidos",
     );
+    expect(e.suggestions).toEqual([
+      "Ask the user to run `sosc-axi login --usuario ana@x.com` in their own terminal (it prompts for the password)",
+    ]);
     expect(loadStore().accounts).toEqual({});
   });
 
