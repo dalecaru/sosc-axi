@@ -70,12 +70,12 @@ test("stops paging the cliente list at its first empty page, whatever paginas cl
   expect(calls).toHaveLength(3);
 });
 
-test("the default listing gives up after 50 cliente pages instead of mislabeling rows", async () => {
+test.each([1e9, null])("a reported overflow skips page 51 (last count: %s)", async (lastCount) => {
   loggedIn();
   const endless = Object.fromEntries(
     Array.from({ length: 51 }, (_, i) => [
       `GET /cliente/listado?pagina=${i + 1}&registros=50&cliente=true`,
-      { paginas: 1e9, items: [{ id: i }] },
+      { paginas: i === 49 ? lastCount : 1e9, items: [{ id: i }] },
     ]),
   );
   const calls = mockApi({
@@ -89,6 +89,24 @@ test("the default listing gives up after 50 cliente pages instead of mislabeling
   expect(error.suggestions.join()).toContain("--tipo cliente");
   expect(error.suggestions.join()).toContain("--tipo proveedor");
   expect(calls.filter((c) => c.path.endsWith("registros=50&cliente=true"))).toHaveLength(50);
+});
+
+test.each([2500, 2501])("the default listing probes for overflow with %d clientes and no page count", async (total) => {
+  loggedIn();
+  const calls = mockApi({
+    "GET /cliente/listado?pagina=1&registros=50&cliente=true&proveedor=true": {
+      paginas: Math.ceil(total / 50),
+      items: [{ id: 2499 }],
+    },
+    ...Object.fromEntries(Object.entries(pages(total)).map(([path, page]) => [path, { items: page.items }])),
+  });
+  const result = clientes.run([], undefined);
+  if (total === 2500) {
+    expect(await result).toMatchObject({ clientes: [{ id: "2499", tipo: "cliente" }] });
+  } else {
+    await expectAxiError(result, "API_ERROR", "more than 50 pages (2,500 rows)");
+  }
+  expect(calls.filter((c) => c.path.endsWith("registros=50&cliente=true"))).toHaveLength(51);
 });
 
 test("--tipo proveedor excludes clientes before paginating and counts only proveedor-only rows", async () => {

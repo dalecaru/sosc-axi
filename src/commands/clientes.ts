@@ -44,7 +44,7 @@ async function run(args: string[]) {
     if (!rows) throw new AxiError(`${error}: expected an items array`, "API_ERROR");
     if (!rows.length) return { rows, paginas: 0 };
     const count = res.paginas;
-    if (count === null || count === undefined) return { rows, paginas: p + 1 };
+    if (count === null || count === undefined) return { rows, paginas: p + 1, unknownEnd: true };
     const paginas = typeof count === "number" || typeof count === "string" ? Number(count) : NaN;
     if (!Number.isSafeInteger(paginas) || paginas < p) {
       throw new AxiError(`${error}: expected paginas to be an integer of at least ${p}`, "API_ERROR");
@@ -56,8 +56,10 @@ async function run(args: string[]) {
   // so only IDs absent from the cliente listing can be identified as proveedor-only.
   const clienteIds = async () => {
     const seen = new Set<string>();
+    let reportedOverCap = false;
     for (let p = 1, total = 1; p <= total; p++) {
-      if (tipo !== "proveedor" && p > 50)
+      if (tipo !== "proveedor" && p > 50) {
+        if (!reportedOverCap && !(await listado(p, 50, true)).rows.length) break;
         throw new AxiError(
           "The cliente list has more than 50 pages (2,500 rows); cannot distinguish proveedores",
           "API_ERROR",
@@ -66,9 +68,11 @@ async function run(args: string[]) {
             "Run with `--tipo proveedor` to list proveedor-only rows",
           ],
         );
-      const { rows, paginas } = await listado(p, 50, true);
+      }
+      const { rows, paginas, unknownEnd } = await listado(p, 50, true);
       if (!rows.length) break;
       for (const c of rows) seen.add(str(c.id));
+      if (!unknownEnd) reportedOverCap = paginas > 50;
       total = paginas;
     }
     return seen;

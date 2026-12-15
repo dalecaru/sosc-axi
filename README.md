@@ -176,7 +176,7 @@ sosc-axi modificadores                            # grupos de modificadores with
 
 The API cannot distinguish cliente-only rows from dual-role rows. Both are labeled `cliente` and excluded by `clientes --tipo proveedor`. Use the unfiltered `clientes` listing to find a known dual-role proveedor's ID.
 
-Without `--tipo`, `clientes` also scans the cliente list to label the requested rows. If that scan needs more than 50 API pages (2,500 rows), it fails with `API_ERROR`. Use `--tipo cliente` to list clientes without classifying roles, or `--tipo proveedor` to list proveedor-only rows. `--tipo proveedor` scans both the combined and cliente lists on each request to paginate the filtered results, without the 50-page cap.
+Without `--tipo`, `clientes` also scans the cliente list to label the requested rows. If the cliente list spans more than 50 non-empty API pages (2,500 rows at 50 per page), the command fails with `API_ERROR`. Use `--tipo cliente` to list clientes without classifying roles, or `--tipo proveedor` to list proveedor-only rows. `--tipo proveedor` scans both the combined and cliente lists on each request to paginate the filtered results, without the 50-page cap.
 
 Reference tables, read-only (`provincias`, `actividades` and `tipos` work right after login, no CUIT needed):
 
