@@ -19,7 +19,9 @@ const loggedIn = () =>
 test("defaults to facturas of the month, all CAE states, naming the cliente", async () => {
   loggedIn();
   const calls = mockApi({
-    "GET /venta/listado/facturas/mes/todas?pagina=1&registros=50": { items: [{ id: 1, clipro: { clipro: "CF" } }] },
+    "GET /venta/listado/facturas/mes/todas?pagina=1&registros=50&anuladas=1": {
+      items: [{ id: 1, clipro: { clipro: "CF" } }],
+    },
   });
   const out = (await ventas.run([], undefined)) as { ventas: Record<string, unknown>[] };
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
@@ -29,7 +31,7 @@ test("defaults to facturas of the month, all CAE states, naming the cliente", as
 test("--modo and --cae go in the path", async () => {
   loggedIn();
   const calls = mockApi({
-    "GET /venta/listado/notascredito/mes_anterior/sincae?pagina=1&registros=50": { items: [] },
+    "GET /venta/listado/notascredito/mes_anterior/sincae?pagina=1&registros=50&anuladas=1": { items: [] },
   });
   expect(
     await ventas.run(["--modo", "notascredito", "--cae", "sincae", "--periodo", "mes_anterior"], undefined),
@@ -40,17 +42,17 @@ test("--modo and --cae go in the path", async () => {
 test("accepts every --modo and --cae", async () => {
   loggedIn();
   const calls = mockApi({
-    "GET /venta/listado/borradores/mes/concae?pagina=1&registros=50": { items: [] },
-    "GET /venta/listado/facturas/mes/todas?pagina=1&registros=50": { items: [] },
-    "GET /venta/listado/todas/mes/todas?pagina=1&registros=50": { items: [] },
+    "GET /venta/listado/borradores/mes/concae?pagina=1&registros=50&anuladas=1": { items: [] },
+    "GET /venta/listado/facturas/mes/todas?pagina=1&registros=50&anuladas=1": { items: [] },
+    "GET /venta/listado/todas/mes/todas?pagina=1&registros=50&anuladas=1": { items: [] },
   });
   await ventas.run(["--modo", "borradores", "--cae", "concae"], undefined);
   await ventas.run(["--modo", "facturas", "--cae", "todas"], undefined);
   await ventas.run(["--modo", "todas"], undefined);
   expect(calls.map((c) => c.path)).toEqual([
-    "/venta/listado/borradores/mes/concae?pagina=1&registros=50",
-    "/venta/listado/facturas/mes/todas?pagina=1&registros=50",
-    "/venta/listado/todas/mes/todas?pagina=1&registros=50",
+    "/venta/listado/borradores/mes/concae?pagina=1&registros=50&anuladas=1",
+    "/venta/listado/facturas/mes/todas?pagina=1&registros=50&anuladas=1",
+    "/venta/listado/todas/mes/todas?pagina=1&registros=50&anuladas=1",
   ]);
 });
 

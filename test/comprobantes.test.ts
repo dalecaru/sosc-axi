@@ -35,13 +35,13 @@ const loggedIn = () =>
     default: "ana@x.com",
     accounts: { "ana@x.com": { jwt: "u", cuit: "11", cuits: [{ id: "11", cuit: "20123456789", jwtc: "jwtc-11" }] } },
   });
-const run = (args: string[]) =>
-  listado({ command: "compras", party: "proveedor", args, path: (p) => `/x/${p}` }) as Promise<Record<string, unknown>>;
+const run = (args: string[], command: "compras" | "pagos" = "compras") =>
+  listado({ command, party: "proveedor", args, path: (p) => `/x/${p}` }) as Promise<Record<string, unknown>>;
 
 describe("listado", () => {
   test("defaults to mes, page 1 of 50, with the per-CUIT token, mapping rows", async () => {
     loggedIn();
-    const calls = mockApi({ "GET /x/mes?pagina=1&registros=50": { items: [ITEM] } });
+    const calls = mockApi({ "GET /x/mes?pagina=1&registros=50&anuladas=1": { items: [ITEM] } });
     expect(await run([])).toEqual({
       cuit: "20123456789",
       count: "1 compras in mes, page 1",
@@ -63,7 +63,9 @@ describe("listado", () => {
   test("date range uses entre_fechas; pagina is sent as a row offset; a full page hints the next one", async () => {
     loggedIn();
     const calls = mockApi({
-      "GET /x/entre_fechas?pagina=4&registros=3&fecha_desde=2026-01-01&fecha_hasta=2026-02-01": { items: [{}, {}, {}] },
+      "GET /x/entre_fechas?pagina=4&registros=3&anuladas=1&fecha_desde=2026-01-01&fecha_hasta=2026-02-01": {
+        items: [{}, {}, {}],
+      },
     });
     const out = await run(["--desde", "2026-01-01", "--hasta", "2026-01-31", "--pagina", "2", "--registros", "3"]);
     expect(calls).toHaveLength(1);
@@ -80,7 +82,7 @@ describe("listado", () => {
     expect(out.help).toEqual(["Run with `--pagina 3` for more"]);
   });
 
-  test("leaves deleted rows out, still hinting the next page when the API page was full", async () => {
+  test("filters deleted pagos locally and still hints the next page when the API page was full", async () => {
     loggedIn();
     mockApi({
       "GET /x/hoy?pagina=1&registros=2": {
@@ -91,11 +93,11 @@ describe("listado", () => {
       },
       "GET /x/hoy?pagina=3&registros=2": { items: [{ eliminado: true }, { eliminado: true }] },
     });
-    const out = await run(["--periodo", "hoy", "--registros", "2"]);
-    expect(out.count).toBe("1 compras in hoy, page 1");
+    const out = await run(["--periodo", "hoy", "--registros", "2"], "pagos");
+    expect(out.count).toBe("1 pagos in hoy, page 1");
     expect(out.help).toEqual(["Run with `--pagina 2` for more"]);
-    expect(await run(["--periodo", "hoy", "--registros", "2", "--pagina", "2"])).toEqual({
-      compras: "0 compras on page 2 (hoy)",
+    expect(await run(["--periodo", "hoy", "--registros", "2", "--pagina", "2"], "pagos")).toEqual({
+      pagos: "0 pagos on page 2 (hoy)",
       help: ["Run with `--pagina 3` for more"],
     });
   });
@@ -103,9 +105,9 @@ describe("listado", () => {
   test("empty states", async () => {
     loggedIn();
     mockApi({
-      "GET /x/hoy?pagina=1&registros=50": { items: [] },
-      "GET /x/hoy?pagina=101&registros=50": {},
-      "GET /x/ayer?pagina=1&registros=50": new Response("null"),
+      "GET /x/hoy?pagina=1&registros=50&anuladas=1": { items: [] },
+      "GET /x/hoy?pagina=101&registros=50&anuladas=1": {},
+      "GET /x/ayer?pagina=1&registros=50&anuladas=1": new Response("null"),
     });
     expect(await run(["--periodo", "hoy"])).toEqual({ compras: "0 compras in hoy" });
     expect(await run(["--periodo", "hoy", "--pagina", "3"])).toEqual({ compras: "0 compras on page 3 (hoy)" });
@@ -155,7 +157,12 @@ describe("listado consulta", () => {
   test("filters POST to consulta with the dates, row-offset paging and counterparty rows", async () => {
     loggedIn();
     const calls = mockApi({
-      "POST /c?pagina=3&registros=2": { items: [{ id: 1, cliente: { cuit: "20", clipro: "Ana" } }] },
+      "POST /c?pagina=3&registros=2": {
+        items: [
+          { id: 1, cliente: { cuit: "20", clipro: "Ana" } },
+          { id: 2, eliminado: true },
+        ],
+      },
     });
     const out = await search([
       ...["--desde", "2026-01-01", "--hasta", "2026-06-30", "--pagina", "2", "--registros", "2"],
@@ -172,7 +179,8 @@ describe("listado consulta", () => {
       idclipro: [582660],
     });
     expect(out.count).toBe("1 ventas in 2026-01-01 to 2026-06-30, page 2");
-    expect((out.ventas as Record<string, unknown>[])[0]).toMatchObject({ cliente: "Ana", cuit: "20" });
+    expect(out.ventas).toMatchObject([{ cliente: "Ana", cuit: "20" }]);
+    expect(out.help).toEqual(["Run with `--pagina 3` for more"]);
   });
 
   test("without --desde/--hasta searches this month; one --numero is both ends", async () => {

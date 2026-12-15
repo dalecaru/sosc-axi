@@ -17,7 +17,9 @@ const loggedIn = () =>
 test("lists purchases of the month, naming the proveedor", async () => {
   loggedIn();
   const calls = mockApi({
-    "GET /compra/listado/mes?pagina=1&registros=50": { items: [{ id: 1, clipro: { clipro: "TELECOM" } }] },
+    "GET /compra/listado/mes?pagina=1&registros=50&anuladas=1": {
+      items: [{ id: 1, clipro: { clipro: "TELECOM" } }],
+    },
   });
   const out = (await compras.run([], undefined)) as { compras: Record<string, unknown>[] };
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
@@ -25,10 +27,10 @@ test("lists purchases of the month, naming the proveedor", async () => {
 });
 
 test.each([
-  [["--periodo", "mes"], "/compra/listado/mes?pagina=1&registros=50&idclipro=82"],
+  [["--periodo", "mes"], "/compra/listado/mes?pagina=1&registros=50&anuladas=1&idclipro=82"],
   [
     ["--desde", "2026-01-01", "--hasta", "2026-01-31", "--pagina", "2"],
-    "/compra/listado/entre_fechas?pagina=51&registros=50&fecha_desde=2026-01-01&fecha_hasta=2026-02-01&idclipro=82",
+    "/compra/listado/entre_fechas?pagina=51&registros=50&anuladas=1&fecha_desde=2026-01-01&fecha_hasta=2026-02-01&idclipro=82",
   ],
 ])("lists purchases for one proveedor with %j", async (args, path) => {
   loggedIn();
@@ -73,7 +75,7 @@ test("has no --modo flag", async () => {
 
 test("surfaces API errors", async () => {
   loggedIn();
-  mockApi({ "GET /compra/listado/mes?pagina=1&registros=50": { error: "Error: Período no válido" } });
+  mockApi({ "GET /compra/listado/mes?pagina=1&registros=50&anuladas=1": { error: "Error: Período no válido" } });
   await expectAxiError(compras.run([], undefined), "API_ERROR", "Período no válido");
 });
 
