@@ -70,6 +70,8 @@ sosc-axi recibos                                  # receipts, list only
 
 `--periodo` is `hoy`, `ayer`, `semana`, `mes` (default) or `mes_anterior`; for ventas, compras, cobros and pagos `--desde/--hasta` (AAAA-MM-DD) selects a range instead (the API has no range for recibos). Ventas and compras also filter by `--numero`, `--puntoventa`, `--tipo` and `--cliente`/`--proveedor` (ids from `sosc-axi clientes`), within `--desde/--hasta` or this month. A single `--proveedor` without `--numero`, `--puntoventa` or `--tipo` also works with `--periodo`.
 
+Standard ventas and compras listings ask the API to exclude deleted rows before pagination. Searches using `--numero`, `--puntoventa`, `--tipo`, `--cliente` or multiple `--proveedor` IDs, and cobros, pagos and recibos listings, rely on local filtering and can return short pages. All listings hide any rows the API still marks as deleted and suggest the next page when the raw API page is full.
+
 ## Issuing ventas
 
 `ventas create` issues a real fiscal document (factura, nota de crédito or nota de débito) from a JSON body shaped like `PUT /venta` in the [API docs](#api-spec) (`fcncnd` is `F`, `C` or `D`). It is validated before anything is sent:
