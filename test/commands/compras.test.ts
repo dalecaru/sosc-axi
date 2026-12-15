@@ -190,7 +190,11 @@ describe("view", () => {
         ],
       },
     ]);
-    await expectAxiError(run(["update", "5", "--file", file(out), "--dry-run"]), "VALIDATION_ERROR", "a must be one of");
+    await expectAxiError(
+      run(["update", "5", "--file", file(out), "--dry-run"]),
+      "VALIDATION_ERROR",
+      "a must be one of",
+    );
   });
 
   test("--body of a detailed nota de crédito passes create validation without rebooking its neto", async () => {
