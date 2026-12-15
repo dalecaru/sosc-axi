@@ -169,8 +169,8 @@ Master data of the active CUIT, read-only:
 
 ```sh
 sosc-axi clientes                                 # clientes and proveedores, 50 per page, tagged cliente or proveedor
-sosc-axi clientes --buscar "Banco de Galicia"       # server-side search, also works with --tipo
-sosc-axi clientes --tipo proveedor --pagina 2       # proveedor-only rows
+sosc-axi clientes --buscar "Banco de Galicia"     # server-side search, also works with --tipo
+sosc-axi clientes --tipo proveedor --pagina 2     # proveedor-only rows
 sosc-axi productos                                # id, price and IVA rate
 sosc-axi puntosventa                              # number and name
 sosc-axi cuentas                                  # plan de cuentas: ids for asientos, codes for mayor, tipo
@@ -188,7 +188,7 @@ Reference tables, read-only (`provincias`, `actividades` and `tipos` work right 
 ```sh
 sosc-axi unidades                                 # units of measure available to the active CUIT
 sosc-axi provincias                               # ids for idprovinciaiibb
-sosc-axi provincias "Buenos Aires"                 # server-side search
+sosc-axi provincias "Buenos Aires"                # server-side search
 sosc-axi indices                                  # índices de ajuste por inflación per month, with axic/axii
 sosc-axi actividades panaderia                    # AFIP actividades by description: code and name
 sosc-axi tipos condicioniva                       # id and name of a parameter table; `tipos --help` lists the modulos
