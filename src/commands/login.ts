@@ -3,7 +3,7 @@ import { Writable } from "node:stream";
 import { AxiError } from "axi-sdk-js";
 import { api } from "../api.ts";
 import { parse } from "../args.ts";
-import { allDisabledHint, cuitRows, findCuits, loginHint, token } from "../auth.ts";
+import { allDisabledHint, type CuitEntry, cuitRows, listCuits, loginHint, readCuits, token } from "../auth.ts";
 import { type Account, type Cuit, loadStore, saveStore, tokenStatus } from "../store.ts";
 import type { Command } from "./index.ts";
 
@@ -58,12 +58,16 @@ async function run(args: string[]) {
     ]);
   }
 
-  const res = await api("/login", { method: "POST", body: { usuario, password }, usuario });
+  const res = await api<{ cuits?: CuitEntry[] } | null>("/login", {
+    method: "POST",
+    body: { usuario, password },
+    usuario,
+  });
   const jwt = token(res, ["jwt", "token"]);
   if (!jwt) throw new AxiError("Login failed: invalid usuario or password", "AUTH_REQUIRED", [loginHint(usuario)]);
 
-  const listed = findCuits(await api("/cuit/listado", { token: jwt, usuario }));
-  const cuits = listed.length ? listed : findCuits(res);
+  const listed = await listCuits(jwt, usuario);
+  const cuits = listed.length ? listed : readCuits(res?.cuits);
 
   const store = loadStore();
   const previousId = store.accounts[usuario]?.cuit;

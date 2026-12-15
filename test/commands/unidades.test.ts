@@ -16,7 +16,7 @@ test("lists unidades", async () => {
     "GET /unidad/listado": {
       items: [
         { id: 7, unidad: "unidades " },
-        { id: 1, nombre: "kilogramos" },
+        { id: 1, unidad: "kilogramos" },
       ],
     },
   });
@@ -30,21 +30,9 @@ test("lists unidades", async () => {
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
 });
 
-test("accepts a bare array", async () => {
-  loggedIn();
-  mockApi({ "GET /unidad/listado": [{ id: 2, descripcion: "metros" }] });
-  expect(await unidades.run([], undefined)).toEqual({ count: "1 unidades", unidades: [{ id: "2", unidad: "metros" }] });
-});
-
 test("empty listing", async () => {
   loggedIn();
-  mockApi({ "GET /unidad/listado": {} });
-  expect(await unidades.run([], undefined)).toEqual({ unidades: "0 unidades" });
-});
-
-test("an empty response body is an empty listing", async () => {
-  loggedIn();
-  mockApi({ "GET /unidad/listado": new Response("") });
+  mockApi({ "GET /unidad/listado": { items: [] } });
   expect(await unidades.run([], undefined)).toEqual({ unidades: "0 unidades" });
 });
 

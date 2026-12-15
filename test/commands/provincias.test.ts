@@ -16,7 +16,7 @@ test("lists provincias", async () => {
     "GET /provincia/listado": {
       items: [
         { id: 7, provincia: "Buenos Aires " },
-        { id: 1, nombre: "Córdoba" },
+        { id: 1, provincia: "Córdoba" },
       ],
     },
   });
@@ -31,24 +31,9 @@ test("lists provincias", async () => {
   expect(calls[0]!.auth).toBe("Bearer u");
 });
 
-test("accepts a bare array", async () => {
-  loggedIn();
-  mockApi({ "GET /provincia/listado": [{ id: 2, descripcion: "Salta" }] });
-  expect(await provincias.run([], undefined)).toEqual({
-    count: "1 provincias",
-    provincias: [{ id: "2", provincia: "Salta" }],
-  });
-});
-
 test("empty listing", async () => {
   loggedIn();
-  mockApi({ "GET /provincia/listado": {} });
-  expect(await provincias.run([], undefined)).toEqual({ provincias: "0 provincias" });
-});
-
-test("an empty response body is an empty listing", async () => {
-  loggedIn();
-  mockApi({ "GET /provincia/listado": new Response("") });
+  mockApi({ "GET /provincia/listado": { items: [] } });
   expect(await provincias.run([], undefined)).toEqual({ provincias: "0 provincias" });
 });
 

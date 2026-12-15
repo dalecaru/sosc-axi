@@ -17,9 +17,8 @@ async function run(args: string[]) {
   const { values } = parse("productos", args, { usuario: { type: "string" } });
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
-  // The spec lists pagina/registros, but the API ignores both and returns the whole catalog
-  const res = await api<Producto[] | { items?: Producto[] }>("/producto/listado", { token: jwtc, usuario });
-  const items = (Array.isArray(res) ? res : res?.items) ?? [];
+  // The spec documents pagination, but live calls ignored pagina/registros and returned the whole catalog.
+  const { items } = await api<{ items: Producto[] }>("/producto/listado", { token: jwtc, usuario });
 
   if (!items.length) return { productos: "0 productos" };
   return {

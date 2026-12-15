@@ -27,6 +27,7 @@ const help = `usage: sosc-axi asientos [--periodo <periodo>] [--pagina <n>] [--r
        sosc-axi asientos delete <id> --yes [--usuario <email>]
 flags:
   --periodo     hoy, ayer, semana, mes (default), mes_anterior, anio (this calendar year)
+                semana and mes include future records, with no upper date limit
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
   --body        print the asiento as JSON, the shape create and update take
@@ -40,6 +41,9 @@ too, but they are changed through their own command, so update and delete refuse
 \`view <id>\` shows one asiento with its imputaciones; \`view <id> --body > a.json\` gives a JSON to edit
 and pass to \`update\` (replaces the whole asiento) or \`create\` (a copy).
 \`delete\` marks it deleted: the listing leaves it out, \`view\` still shows it with the date.
+The API requires the asiento date to be after both fechacorte_contabilidad and fechacorte_gestion
+(see /cuit/parametros). The CLI does not request permanent deletion; the API may require owner or EXTRAFULL
+access for that second DELETE.
 JSON: fecha (AAAA-MM-DD), memo, idcentrocosto (\`sosc-axi centroscosto\`), idprovinciaiibb (\`sosc-axi provincias\`),
 imputaciones[] (cuid: cuenta id from \`sosc-axi cuentas\`, fd debe, fh haber, memo). Each imputacion has
 either fd or fh, and the debe and haber totals must match.
@@ -179,11 +183,7 @@ async function update(args: string[]) {
     1,
   );
   const id = comprobanteId("asientos", "update", positionals[0]);
-  // The API docs ask for the idcomprobante of the asiento in the body too, not only in the path.
-  const body = {
-    ...readAsiento(values.file, `sosc-axi asientos update ${id} --file asiento.json --dry-run`),
-    idcomprobante: id,
-  };
+  const body = readAsiento(values.file, `sosc-axi asientos update ${id} --file asiento.json --dry-run`);
   if (values["dry-run"]) return { request: `PUT /asiento/${id} (dry run, nothing sent)`, body };
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
   if (await manual(id, jwtc, usuario)) {

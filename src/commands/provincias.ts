@@ -11,18 +11,17 @@ examples:
   sosc-axi provincias
 `;
 
-type Provincia = { id?: unknown; provincia?: unknown; nombre?: unknown; descripcion?: unknown };
+type Provincia = { id: number; provincia: string };
 
 async function run(args: string[]) {
   const { values } = parse("provincias", args, { usuario: { type: "string" } });
   const [usuario, account] = resolveAccount(loadStore(), values.usuario);
-  const res = await api<Provincia[] | { items?: Provincia[] }>("/provincia/listado", { token: account.jwt, usuario });
-  const items = (Array.isArray(res) ? res : res?.items) ?? [];
+  const { items } = await api<{ items: Provincia[] }>("/provincia/listado", { token: account.jwt, usuario });
 
   if (!items.length) return { provincias: "0 provincias" };
   return {
     count: `${items.length} provincias`,
-    provincias: items.map((p) => ({ id: str(p.id), provincia: str(p.provincia ?? p.nombre ?? p.descripcion) })),
+    provincias: items.map((p) => ({ id: str(p.id), provincia: str(p.provincia) })),
   };
 }
 

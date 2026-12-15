@@ -6,30 +6,28 @@ import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
 const help = `usage: sosc-axi unidades [--usuario <email>]
-Lists the AFIP units of measure.
+Lists the units of measure available to the active CUIT for products and services.
 examples:
   sosc-axi unidades
 `;
 
-type Unidad = { id?: unknown; unidad?: unknown; nombre?: unknown; descripcion?: unknown };
+type Unidad = { id: number; unidad: string };
 
 async function run(args: string[]) {
   const { values } = parse("unidades", args, { usuario: { type: "string" } });
   const [usuario, , jwtc] = await activeCuit(loadStore(), values.usuario);
-  // The spec publishes no response shape: accept a bare array or {items} and the usual name fields.
-  const res = await api<Unidad[] | { items?: Unidad[] }>("/unidad/listado", { token: jwtc, usuario });
-  const items = (Array.isArray(res) ? res : res?.items) ?? [];
+  const { items } = await api<{ items: Unidad[] }>("/unidad/listado", { token: jwtc, usuario });
 
   if (!items.length) return { unidades: "0 unidades" };
   return {
     count: `${items.length} unidades`,
-    unidades: items.map((u) => ({ id: str(u.id), unidad: str(u.unidad ?? u.nombre ?? u.descripcion) })),
+    unidades: items.map((u) => ({ id: str(u.id), unidad: str(u.unidad) })),
   };
 }
 
 export const unidades: Command = {
   name: "unidades",
-  summary: "List AFIP units of measure",
+  summary: "List units of measure available to the active CUIT",
   help,
   module: "Catálogos",
   run,

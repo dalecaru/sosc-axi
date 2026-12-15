@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { activeCuit, cuitRows, findCuits, resolveAccount, token } from "../src/auth.ts";
+import { activeCuit, cuitRows, readCuits, resolveAccount, token } from "../src/auth.ts";
 import { loadStore } from "../src/store.ts";
 import { expectAxiError, mockApi, seed, useSandbox } from "./helpers.ts";
 
@@ -34,30 +34,16 @@ describe("resolveAccount", () => {
   });
 });
 
-describe("findCuits", () => {
-  test("walks nested payloads, accepts id variants and dedupes by id", () => {
-    const payload = {
-      cuits: [{ idcuit: 1, cuit: "20-12345678-9", razonsocial: " Ana " }],
-      nested: {
-        list: [
-          { id_cuit: 2, cuit: 30712345671, razon_social: " SRL ", habilitado: 1 },
-          { id: 4, cuit: "1234-5678", habilitado: 0 },
-          { id: 3, cuit: "27111111111" },
-        ],
-      },
-      dup: { idcuit: 1, cuit: "20123456789", nombre: "later wins" },
-    };
-    expect(findCuits(payload)).toEqual([
-      { id: "1", cuit: "20123456789", nombre: "later wins" },
-      { id: "2", cuit: "30712345671", nombre: "SRL", habilitado: 1 },
-      { id: "4", cuit: "12345678", nombre: undefined, habilitado: 0 },
-      { id: "3", cuit: "27111111111", nombre: undefined },
-    ]);
-  });
-
-  test("ignores objects without an id or with a too-short cuit", () => {
-    expect(findCuits({ a: { cuit: "20123456789" }, b: { id: 1, cuit: "1-2-3-4-5-6-7" }, c: null, d: "x" })).toEqual([]);
-  });
+test("reads CUIT entries, normalizing formatted CUITs and preserving disabled status", () => {
+  expect(
+    readCuits([
+      { id: 1, cuit: "20-12345678-9", razonsocial: " Ana ", habilitado: 1 },
+      { id: 2, cuit: "30712345671", razonsocial: null, habilitado: 0 },
+    ]),
+  ).toEqual([
+    { id: "1", cuit: "20123456789", nombre: "Ana", habilitado: 1 },
+    { id: "2", cuit: "30712345671", nombre: undefined, habilitado: 0 },
+  ]);
 });
 
 describe("token", () => {

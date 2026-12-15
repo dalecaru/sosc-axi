@@ -21,28 +21,20 @@ export function resolveAccount(store: Store, usuario?: string): [string, Account
   return [name, account];
 }
 
-// CUIT entries are found by shape in both the list and login responses:
-// any object carrying a `cuit` plus an `idcuit`/`id`.
-export function findCuits(payload: unknown): Cuit[] {
-  const found = new Map<string, Cuit>();
-  const walk = (v: unknown) => {
-    if (!v || typeof v !== "object") return;
-    const o = v as Record<string, unknown>;
-    const id = o.idcuit ?? o.id_cuit ?? o.id;
-    const cuit = String(o.cuit).replace(/\D/g, "");
-    if (id != null && cuit.length >= 8) {
-      const nombre = o.razonsocial ?? o.razon_social ?? o.nombre;
-      found.set(String(id), {
-        id: String(id),
-        cuit,
-        nombre: nombre ? String(nombre).trim() : undefined,
-        habilitado: typeof o.habilitado === "number" ? o.habilitado : undefined,
-      });
-    }
-    Object.values(o).forEach(walk);
-  };
-  walk(payload);
-  return [...found.values()];
+export type CuitEntry = { id: number; cuit: string; razonsocial?: string | null; habilitado?: number };
+
+export function readCuits(entries: CuitEntry[] = []): Cuit[] {
+  return entries.map(({ id, cuit, razonsocial, habilitado }) => ({
+    id: String(id),
+    cuit: cuit.replace(/\D/g, ""),
+    nombre: razonsocial?.trim() || undefined,
+    habilitado,
+  }));
+}
+
+export async function listCuits(jwt: string, usuario: string): Promise<Cuit[]> {
+  const { items } = await api<{ items: CuitEntry[] }>("/cuit/listado", { token: jwt, usuario });
+  return readCuits(items);
 }
 
 export function token(payload: unknown, keys: string[]): string | undefined {
