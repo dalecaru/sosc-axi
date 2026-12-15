@@ -164,7 +164,9 @@ sosc-axi mayor 01.01.01 --ejercicio 2025          # every cuenta under a rubro
 sosc-axi sumasysaldos --desde 2026-09-01 --hasta 2026-09-30   # trial balance with totals
 ```
 
-Ventas, compras, cobros, pagos and movimientos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. Book cash and bank moves (deposits, transfers between caja and banco) as `movimientos`, not `asientos`: only movimientos show in the web Movimiento de fondos screen. `movimientos` takes the same subcommands and JSON as `asientos`, plus `archive`. `view --body` refuses entries with amounts of more than 2 decimals (the API stores some): they cannot round-trip through `--file`. `asientos --periodo` adds `anio` (this calendar year) to the usual periods; the API has no date range for asientos. The API ignores dates for the mayor, so it always covers the whole `--ejercicio` (default this year); use `sumasysaldos` for a range. `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
+Ventas, compras, cobros, pagos and movimientos book their own asientos: `asientos view` shows them, but `update` and `delete` only touch manual ones. Book cash and bank moves (deposits, transfers between caja and banco) as `movimientos`, not `asientos`: only movimientos show in the web Movimiento de fondos screen. `movimientos` takes the same subcommands and JSON as `asientos`, plus `archive`. `view --body` refuses entries with amounts of more than 2 decimals (the API stores some): they cannot round-trip through `--file`.
+
+`asientos` and `mayor` accept `--desde AAAA-MM-DD --hasta AAAA-MM-DD`, both dates included. Use the pair instead of `asientos --periodo` or `mayor --ejercicio`. `asientos --periodo` includes `anio` (this calendar year); without dates, `mayor` covers the whole ejercicio (default this year). `sumasysaldos` balances start at 0 on `--desde`: the asiento de apertura only counts from the start of the ejercicio.
 
 ## Clientes, productos, cuentas and centros de costo
 

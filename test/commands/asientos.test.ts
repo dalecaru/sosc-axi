@@ -44,6 +44,42 @@ test("lists the asientos of the month, leaving deleted ones out", async () => {
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
 });
 
+test("lists an inclusive single-day range, sending the next day across a year boundary", async () => {
+  loggedIn();
+  mockApi({
+    "GET /asiento/listado/entre_fechas?pagina=3&registros=2&fecha_desde=2026-12-31&fecha_hasta=2027-01-01": {
+      items: [
+        { ...ROW, fecha: "2026-12-31T03:00:00.000Z" },
+        { ...ROW, eliminado: true },
+      ],
+    },
+  });
+  const out = await asientos.run(
+    ["--desde", "2026-12-31", "--hasta", "2026-12-31", "--pagina", "2", "--registros", "2"],
+    undefined,
+  );
+  expect(out).toMatchObject({
+    count: "1 asientos in 2026-12-31 to 2026-12-31, page 2",
+    asientos: [{ id: "951099901", fecha: "2026-12-31" }],
+    help: ["Run with `--pagina 3` for more"],
+  });
+});
+
+test.each([
+  [["--desde", "2026-09-01"], "--desde and --hasta go together"],
+  [["--hasta", "2026-09-30"], "--desde and --hasta go together"],
+  [
+    ["--desde", "2026-09-01", "--hasta", "2026-09-30", "--periodo", "mes"],
+    "use --periodo or --desde/--hasta, not both",
+  ],
+  [["--desde", "2026-09-01", "--hasta", "2026-09-31"], "--hasta must be AAAA-MM-DD"],
+])("rejects range arguments %p before calling the API", async (args, message) => {
+  loggedIn();
+  const calls = mockApi({});
+  await expectAxiError(asientos.run(args, undefined), "VALIDATION_ERROR", message);
+  expect(calls).toEqual([]);
+});
+
 test("pages by row offset and hints the next page when full, even if every row was deleted", async () => {
   loggedIn();
   mockApi({ "GET /asiento/listado/anio?pagina=3&registros=2": { items: [{ eliminado: true }, { eliminado: true }] } });

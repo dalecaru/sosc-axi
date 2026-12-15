@@ -9,6 +9,8 @@ import {
   cents,
   comprobanteId,
   createComprobante,
+  dateRange,
+  nextDay,
   num,
   numero,
   oneOf,
@@ -20,7 +22,7 @@ import {
 import { loadStore } from "../store.ts";
 import type { Command } from "./index.ts";
 
-const help = `usage: sosc-axi asientos [--periodo <periodo>] [--pagina <n>] [--registros <n>] [--usuario <email>]
+const help = `usage: sosc-axi asientos [--periodo <periodo> | --desde <fecha> --hasta <fecha>] [--pagina <n>] [--registros <n>] [--usuario <email>]
        sosc-axi asientos view <id> [--body] [--usuario <email>]
        sosc-axi asientos create --file <asiento.json | -> [--dry-run] [--usuario <email>]
        sosc-axi asientos update <id> --file <asiento.json | -> [--dry-run] [--usuario <email>]
@@ -28,6 +30,8 @@ const help = `usage: sosc-axi asientos [--periodo <periodo>] [--pagina <n>] [--r
 flags:
   --periodo     hoy, ayer, semana, mes (default), mes_anterior, anio (this calendar year)
                 semana and mes include future records, with no upper date limit
+  --desde       start date (AAAA-MM-DD, inclusive; requires --hasta)
+  --hasta       end date (AAAA-MM-DD, inclusive; cannot combine the range with --periodo)
   --pagina      page number (default 1)
   --registros   rows per page (default 50)
   --body        print the asiento as JSON, the shape create and update take
@@ -49,6 +53,7 @@ imputaciones[] (cuid: cuenta id from \`sosc-axi cuentas\`, fd debe, fh haber, me
 either fd or fh, and the debe and haber totals must match.
 examples:
   sosc-axi asientos --periodo mes_anterior
+  sosc-axi asientos --desde 2026-09-01 --hasta 2026-09-30
   sosc-axi asientos view 951099901
   sosc-axi asientos view 951099901 --body > asiento.json
   sosc-axi asientos create --file asiento.json --dry-run
@@ -64,15 +69,25 @@ const MANUAL = 103;
 async function list(args: string[]) {
   const { values } = parse("asientos", args, {
     periodo: { type: "string" },
+    desde: { type: "string" },
+    hasta: { type: "string" },
     pagina: { type: "string" },
     registros: { type: "string" },
     usuario: { type: "string" },
   });
-  const periodo = oneOf("periodo", values.periodo, ["hoy", "ayer", "semana", "mes", "mes_anterior", "anio"]) ?? "mes";
+  const range = dateRange(values, "periodo", "asientos");
+  const periodo = range
+    ? "entre_fechas"
+    : (oneOf("periodo", values.periodo, ["hoy", "ayer", "semana", "mes", "mes_anterior", "anio"]) ?? "mes");
   const pagina = positive("pagina", values.pagina, 1);
   const registros = positive("registros", values.registros, 50);
   // The API reads pagina as a 1-based row offset, not the page number the spec says (re-checked live in #77).
   const query = new URLSearchParams({ pagina: String((pagina - 1) * registros + 1), registros: String(registros) });
+  if (range) {
+    query.set("fecha_desde", range.from);
+    // As with comprobante listings, the API excludes fecha_hasta itself.
+    query.set("fecha_hasta", nextDay(range.to));
+  }
 
   const [usuario, cuit, jwtc] = await activeCuit(loadStore(), values.usuario);
   const res = await api<{ items?: (Asiento & { eliminado?: unknown })[] }>(`/asiento/listado/${periodo}?${query}`, {
@@ -83,12 +98,13 @@ async function list(args: string[]) {
   const rows = items.filter((a) => a.eliminado !== true);
   const more = items.length === registros ? { help: [`Run with \`--pagina ${pagina + 1}\` for more`] } : {};
 
+  const when = range ? `${range.from} to ${range.to}` : periodo;
   if (!rows.length) {
-    return { asientos: pagina > 1 ? `0 asientos on page ${pagina} (${periodo})` : `0 asientos in ${periodo}`, ...more };
+    return { asientos: pagina > 1 ? `0 asientos on page ${pagina} (${when})` : `0 asientos in ${when}`, ...more };
   }
   return {
     cuit: cuit.cuit,
-    count: `${rows.length} asientos in ${periodo}, page ${pagina}`,
+    count: `${rows.length} asientos in ${when}, page ${pagina}`,
     asientos: rows.map((a) => ({
       id: str(a.id),
       fecha: str(a.fecha).slice(0, 10),

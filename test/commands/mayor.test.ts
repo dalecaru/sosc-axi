@@ -69,6 +69,24 @@ test("lists the movements of one cuenta for the ejercicio", async () => {
   expect(calls[0]!.auth).toBe("Bearer jwtc-11");
 });
 
+test("lists an inclusive range without an ejercicio, adjusting both API dates", async () => {
+  loggedIn();
+  mockApi({
+    "GET /mayor/listado?arbol=01.01&pagina=3&registros=2&fechadesde=2025-09-13&fechahasta=2026-01-01": {
+      items: [ROW, { ...ROW, fecha: "2025-12-31T03:00:00.000Z" }],
+    },
+  });
+  const out = await mayor.run(
+    ["01.01", "--desde", "2025-09-12", "--hasta", "2025-12-31", "--pagina", "2", "--registros", "2"],
+    undefined,
+  );
+  expect(out).toMatchObject({
+    count: "2 movimientos for cuenta 01.01 in 2025-09-12 to 2025-12-31, page 2",
+    movimientos: [{ fecha: "2025-09-12" }, { fecha: "2025-12-31" }],
+    help: ["Run with `--pagina 3` for more"],
+  });
+});
+
 test("pages by row offset, defaults to this year, hints the next page when full", async () => {
   loggedIn();
   const year = new Date().getFullYear();
@@ -111,7 +129,13 @@ test.each([
   [[], "cuenta code is required"],
   [["Caja"], "cuenta code is required"],
   [["01", "--ejercicio", "25"], "--ejercicio must be AAAA"],
-  [["01", "--desde", "2025-01-01"], "unknown flag --desde"],
+  [["01", "--desde", "2025-01-01"], "--desde and --hasta go together"],
+  [["01", "--hasta", "2025-01-31"], "--desde and --hasta go together"],
+  [
+    ["01", "--ejercicio", "2025", "--desde", "2025-01-01", "--hasta", "2025-01-31"],
+    "use --ejercicio or --desde/--hasta, not both",
+  ],
+  [["01", "--desde", "01/01/2025", "--hasta", "2025-01-31"], "--desde must be AAAA-MM-DD"],
 ])("rejects %p before calling the API", async (args, message) => {
   loggedIn();
   const calls = mockApi({});
