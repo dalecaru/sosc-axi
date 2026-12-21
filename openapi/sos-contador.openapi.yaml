@@ -2050,6 +2050,18 @@ paths:
       responses: 
         "200": 
           $ref: "#/components/responses/ConfigsueldosPut"
+  /cuit/domicilio: 
+    put: 
+      tags: 
+        - Configuración de sueldos
+      summary: Actualizar el domicilio de la CUIT
+      operationId: put_cuit_domicilio
+      description: "Reemplaza el domicilio fiscal de la CUIT, el mismo que se edita en el Soft y que devuelve GET /cuit/parametros en el objeto empleador. Deben enviarse todos los campos; los opcionales pueden ir vacíos y quedan en blanco. La calle y la provincia son obligatorias. Requiere configurar_cuit_amodi."
+      requestBody: 
+        $ref: "#/components/requestBodies/CuitDomicilioPut"
+      responses: 
+        "200": 
+          $ref: "#/components/responses/CuitDomicilioPut"
   "/compra/listado/{periodo}": 
     get: 
       tags: 
@@ -9357,6 +9369,47 @@ components:
                 required: 
                   - ok
               - $ref: "#/components/schemas/Error"
+    CuitDomicilioPut: 
+      description: "Domicilio guardado, con los nombres de GET /cuit/parametros, o error (HTTP 200)."
+      content: 
+        application/json: 
+          schema: 
+            anyOf: 
+              - type: object
+                properties: 
+                  ok: 
+                    type: boolean
+                  empleador: 
+                    type: object
+                    properties: 
+                      domicilio: 
+                        type: string
+                        description: Igual que calle.
+                      calle: 
+                        type: string
+                      numero: 
+                        type: string
+                      piso: 
+                        type: string
+                      departamento: 
+                        type: string
+                      cp: 
+                        type: string
+                      localidad: 
+                        type: string
+                      partido: 
+                        type: string
+                      idprovincia: 
+                        type: integer
+                      domicilio_completo: 
+                        type: string
+                      codengeesueldos_provincia: 
+                        type: integer
+                        nullable: true
+                required: 
+                  - ok
+                  - empleador
+              - $ref: "#/components/schemas/Error"
     ConfigsueldosImagenesPut: 
       description: Resultado de la operación o error (HTTP 200). Los campos provenientes de consultas SQL pueden variar.
       content: 
@@ -11682,6 +11735,58 @@ components:
                 gananciasporpercibido: false
                 tamanioLetraRecibo: 10
               incluirfirmaencobrospagos: false
+    CuitDomicilioPut: 
+      description: Domicilio completo de la CUIT.
+      required: true
+      content: 
+        application/json: 
+          schema: 
+            type: object
+            properties: 
+              calle: 
+                type: string
+                minLength: 1
+                maxLength: 50
+              numero: 
+                type: string
+                maxLength: 10
+              piso: 
+                type: string
+                maxLength: 10
+              departamento: 
+                type: string
+                maxLength: 10
+              cp: 
+                type: string
+                maxLength: 8
+              localidad: 
+                type: string
+                maxLength: 50
+              partido: 
+                type: string
+                maxLength: 50
+              idprovincia: 
+                type: integer
+                description: "Identificador interno de la provincia, como lo devuelve GET /cuit/parametros."
+            required: 
+              - calle
+              - numero
+              - piso
+              - departamento
+              - cp
+              - localidad
+              - partido
+              - idprovincia
+            additionalProperties: true
+            example: 
+              calle: Av. Rivadavia
+              numero: "1500"
+              piso: "2"
+              departamento: B
+              cp: "1033"
+              localidad: CABA
+              partido: ""
+              idprovincia: 19
     ConfigsueldosImagenesPut: 
       description: Datos de la operación.
       content: 
