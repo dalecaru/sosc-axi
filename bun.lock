@@ -177,7 +177,7 @@
 
     "angular-html-parser": ["angular-html-parser@10.11.0", "", {}, "sha512-3vERzJ65UFDr3C7uozLJwsNcQS3FS784dSh583oDgDTTZMgXe3/pdyXgKndxiP5R2lvYRfW6gSl145Hnyf2OFA=="],
 
-    "axi-sdk-js": ["axi-sdk-js@0.1.14", "", { "dependencies": { "@toon-format/toon": "^2.1.0" } }, "sha512-m4zQbGj7+xwOeLDMPhFE/+DGAvtX6tATNcQiBOHXTEoZoolF0jZKpO2gkGdydQ3p8y2gytfr8X3aGvSY9u/flQ=="],
+    "axi-sdk-js": ["axi-sdk-js@0.1.15", "", { "dependencies": { "@toon-format/toon": "^2.1.0" } }, "sha512-Pit9KFlEq1YeKdzkN0+PMHyIarDVgkRLEVHqr/7A4YHbN5COHh7IbDLFfzsd9rfsUPcuBF0OHx1kIonq9PfLOw=="],
 
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
